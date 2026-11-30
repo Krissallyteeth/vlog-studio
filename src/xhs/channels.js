@@ -1,4 +1,5 @@
 import { isValid, median, ordered, relDiff, stage } from './stats.js';
+import { isImage, isValidRecord } from './note-format.js';
 
 /*
  * Traffic channels (流量分析 → 此渠道详细数据): how a post did in each place people met it.
@@ -24,7 +25,8 @@ export function channelFindings(post, posts = [], which = 'd1') {
   const out = [];
   const vr = c.videoRec ?? {};
   const home = c.home ?? {};
-  const others = ordered(posts).filter((p) => p.id !== post.id && isValid(p));
+  // Same format only: a 图文 post is compared with my other 图文.
+  const others = ordered(posts).filter((p) => p.id !== post.id && (isImage(post) ? isImage(p) && isValidRecord(p) : isValid(p)));
   const mine = (f) => {
     const xs = others.map(f).filter(isNum);
     return xs.length >= MIN ? { v: median(xs), n: xs.length } : null;

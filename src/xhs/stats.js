@@ -1,4 +1,5 @@
 import { CRITERIA_ROWS, METRIC, METRICS, computeStage } from './metrics.js';
+import { isVideo } from './note-format.js';
 
 /*
  * Statistics, reproducing the original workbook:
@@ -31,7 +32,11 @@ export function ordered(posts) {
   return [...posts].sort((a, b) => key(a).localeCompare(key(b)) || (a.no ?? 1e9) - (b.no ?? 1e9) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
 }
 
-export const isValid = (p) => p.validity === '유효';
+/**
+ * A valid record of the video track. 图文 posts are left out of every video comparison (baseline,
+ * criteria, insights, learning …) and compared among themselves (note-format.js, funnel.js).
+ */
+export const isValid = (p) => p.validity === '유효' && isVideo(p);
 export const validPosts = (posts) => ordered(posts).filter(isValid);
 
 /** D+1 / D+2 values with the computed metrics filled in. */

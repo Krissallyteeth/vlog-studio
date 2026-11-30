@@ -1,7 +1,8 @@
 import { adviceAt } from './ad-advice.js';
 import { adInWindow, adOrders, goalType } from './ad-report.js';
 import { postFunnel } from './funnel.js';
-import { isValid, median, ordered, stage } from './stats.js';
+import { median, ordered, stage } from './stats.js';
+import { isValidRecord, noteFormat } from './note-format.js';
 import { applies, calibrate, recentMedian } from './learn-apply.js';
 
 /*
@@ -157,11 +158,11 @@ export function postAdContext(post, posts, baseline, model = null) {
   // Without views yet: no verdict, no "posts like this one"; the quote is still compared with all orders.
   if (which) out.advice = adviceAt(post, posts, baseline, which, model);
   const views = (p) => stage(p, which).views;
-  const before = which ? ordered(posts).filter((p) => p.id !== post.id && p.date && p.date < post.date && isValid(p) && !adInWindow(p, which).any && isNum(views(p))) : [];
+  const before = which ? ordered(posts).filter((p) => p.id !== post.id && p.date && p.date < post.date && isValidRecord(p) && noteFormat(p) === noteFormat(post) && !adInWindow(p, which).any && isNum(views(p))) : [];
   const medView = before.length >= 3 ? median(before.map(views)) : null;
   if (isNum(medView)) {
     const high = views(post) >= medView;
-    const keys = new Set(adOrders(posts.filter((p) => p.id !== post.id)).filter((o) => !o.multi && isNum(views(o.links[0].post)) && (views(o.links[0].post) >= medView) === high).map((o) => o.key));
+    const keys = new Set(adOrders(posts.filter((p) => p.id !== post.id)).filter((o) => !o.multi && noteFormat(o.links[0].post) === noteFormat(post) && isNum(views(o.links[0].post)) && (views(o.links[0].post) >= medView) === high).map((o) => o.key));
     const subset = posts.filter((p) => p.id !== post.id);
     const h = followHistory(subset, { recent });
     const orders = h.orders.filter((o) => keys.has(o.key));

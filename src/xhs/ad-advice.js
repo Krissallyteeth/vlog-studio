@@ -1,6 +1,7 @@
 import { adInWindow, adOrders, goalType } from './ad-report.js';
 import { METRIC } from './metrics.js';
-import { isValid, median, ordered, relDiff, stage } from './stats.js';
+import { median, ordered, relDiff, stage } from './stats.js';
+import { isValidRecord, noteFormat } from './note-format.js';
 import { stageDay } from './store.js';
 
 /*
@@ -31,8 +32,8 @@ export function adviceAt(post, posts, baseline, which = 'd1', model = null) {
   const d = stage(post, which);
   if (!isNum(d.views) || !post.date) return null;
   const decideOn = day(post.date, which === 'd1' ? 1 : 2);
-  if (!isValid(post) || adInWindow(post, which).any) return { verdict: 'unknown', reasons: [{ key: 'mixedData', vars: {} }], expect: null, decideOn };
-  const before = ordered(posts).filter((p) => p.id !== post.id && p.date && p.date < post.date && isValid(p) && !adInWindow(p, which).any);
+  if (!isValidRecord(post) || adInWindow(post, which).any) return { verdict: 'unknown', reasons: [{ key: 'mixedData', vars: {} }], expect: null, decideOn };
+  const before = ordered(posts).filter((p) => p.id !== post.id && p.date && p.date < post.date && isValidRecord(p) && noteFormat(p) === noteFormat(post) && !adInWindow(p, which).any);
   const views = (p) => stage(p, which).views;
   const medView = median(before.map(views).filter(isNum));
   if (!isNum(medView) || before.filter((p) => isNum(stage(p, which).views)).length < 3) return { verdict: 'unknown', reasons: [{ key: 'fewPosts', vars: { n: before.filter((p) => isNum(stage(p, which).views)).length } }], expect: null, decideOn };

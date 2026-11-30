@@ -44,7 +44,7 @@ function checkHtml(c, post, which, model) {
   // What happened after this check on earlier posts (learning.js, edit).
   const track = model?.edit?.steps?.[c.step];
   const trackText = track?.n ? `<p class="mt-2 text-[12px] ${track.verdict === 'unclear' ? 'text-muted' : ''}">${esc(t('fn.track', { m: track.improved, n: track.n, verdict: t(`lr.edit.v.${track.verdict}`) }))}</p>` : '';
-  return `<li class="rounded-[10px] bg-surface-2 p-3"><p class="text-[13px] font-semibold">${esc(t(`fn.step.${c.step}`))} · ${esc(t(`fn.why.${c.step}`))}</p>
+  return `<li class="rounded-[10px] bg-surface-2 p-3"><p class="text-[13px] font-semibold">${esc(t(`fn.step.${c.step}`))} · ${esc(t(`${c.check?.startsWith('img') ? 'fn.whyImg' : 'fn.why'}.${c.step}`))}</p>
     <p class="mt-1 text-[13px]"><b>${esc(t('fb.evidence'))}</b> ${esc(facts)}</p>${peerText}${editingPlanHtml(c)}${trackText}</li>`;
 }
 
@@ -54,20 +54,23 @@ export function funnelHtml(post, posts, baseline, which = 'd1', model = null) {
   const toggle = `<div class="segmented !w-auto" role="radiogroup">${['d1', 'd2'].map((w) => `<button type="button" class="seg px-3 ${w === which ? 'is-active' : ''}" data-funnel="${w}">${w === 'd1' ? 'D+1' : 'D+2'}</button>`).join('')}</div>`;
   let head = '';
   if (f.status === 'baseline') head = t('fn.status.baseline');
+  else if (f.status === 'imageBaseline') head = t('fn.status.imageBaseline', { n: f.ref.n });
   else if (f.status === 'metrics') head = t('fn.status.metrics', { stage: label });
   else if (f.status === 'mixed') head = t(f.ads.any ? 'fn.status.ads' : 'fn.status.validity', { stage: label });
   else if (f.status === 'checks') head = t('fn.status.checks', { list: f.checks.map((c) => t(`fn.step.${c.step}`)).join(' · ') });
   else head = t(`fn.status.${f.status}`);
-  const steps = f.status === 'baseline' ? '' : `<ol class="mt-3 flex flex-col gap-3">${f.steps.map(stepRow).join('')}</ol>`;
+  const steps = f.status === 'baseline' || f.status === 'imageBaseline' ? '' : `<ol class="mt-3 flex flex-col gap-3">${f.steps.map(stepRow).join('')}</ol>`;
   const search = isNum(f.searchShare) ? `<p class="mt-2 text-[12px] text-muted">${esc(t('fn.search', { p: (f.searchShare * 100).toFixed(1) }))}</p>` : '';
   const checks = f.checks.length ? `<h4 class="mt-4 text-[14px] font-semibold">${esc(t('fn.checksTitle'))}</h4><ul class="mt-2 flex flex-col gap-3">${f.checks.map((c) => checkHtml(c, post, which, model)).join('')}</ul>${f.learned ? `<p class="mt-2 text-[12px]">${esc(t('fn.learned'))}</p>` : ''}` : '';
   const missing = f.missing.length ? `<p class="mt-2 text-[12px] text-muted">${esc(t('fn.missing', { list: f.missing.map((k) => t(`fn.step.${k}`)).join(', ') }))}</p>` : '';
-  const refNote = f.ref ? `<p class="mt-2 text-[12px] text-muted">${esc(t(which === 'd1' ? 'fn.refD1' : 'fn.refD2', { v: f.ref.version ?? '', n: Math.max(0, ...Object.values(f.ref.counts)) }))}</p>` : '';
+  const refNote = f.image
+    ? f.ref.ready ? `<p class="mt-2 text-[12px] text-muted">${esc(t('fn.refImage', { n: f.ref.n, stage: label }))}${f.ref.reliable ? '' : ` ${esc(t('fn.refImageFew'))}`}</p>` : ''
+    : f.ref ? `<p class="mt-2 text-[12px] text-muted">${esc(t(which === 'd1' ? 'fn.refD1' : 'fn.refD2', { v: f.ref.version ?? '', n: Math.max(0, ...Object.values(f.ref.counts)) }))}</p>` : '';
   return `<div id="funnel-card" class="mt-2 rounded-[12px] border border-line p-3">
-    <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-[15px] font-semibold">${esc(t('fn.title'))}</h3>${toggle}</div>
+    <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-[15px] font-semibold">${esc(t('fn.title'))}${f.image ? ` <span class="badge bg-surface-2">${esc(t('nf.image'))}</span>` : ''}</h3>${toggle}</div>
     <p class="mt-2 text-[14px] leading-relaxed">${esc(head)}</p>
     ${steps}${search}${checks}${missing}${refNote}
-    <p class="mt-2 text-[12px] text-muted">${esc(t('fn.note'))}</p></div>`;
+    ${f.image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('fn.imageNote'))}</p>` : ''}<p class="mt-2 text-[12px] text-muted">${esc(t('fn.note'))}</p></div>`;
 }
 
 /** D+1 / D+2 switch inside the card (redraws only the card). */

@@ -24,6 +24,8 @@ import { screenModel } from './learning.js';
 import { SPONSOR_TYPES } from '../../xhs/type-table.js';
 import { regionOptions } from './operating-insights.js';
 import { relativeNote, xhsPage } from './shell.js';
+import { FORMATS, hasMetric, isImage } from '../../xhs/note-format.js';
+import { imageMedians } from '../../xhs/format-compare.js';
 
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
@@ -38,6 +40,10 @@ export async function renderContents({ isCurrent, previous, keepY }) {
   const list = ordered(posts).reverse();
   const projectName = (id) => projects.find((p) => p.id === id)?.name ?? '';
   const keys = ['views', 'ctr', 'retain5s', 'completion'];
+  // 图文 has no watch metrics; its colours would need the video baseline, so it shows none.
+  const imageKeys = ['views', 'ctr', 'interactionRate', 'favorites'];
+  const cardKeys = (p) => (isImage(p) ? imageKeys : keys);
+  const cardClass = (p, k) => (isImage(p) ? 'bg-surface-2' : CF[judge(k, stage(p)[k], baseline?.medians[k], p.validity)] ?? 'bg-surface-2');
   // Recent posts (7 days) whose D+1 or D+2 numbers are still missing: one tap to their screenshots.
   const since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
   const filled = (x) => Object.values(x ?? {}).some((v) => v != null);
@@ -51,10 +57,10 @@ export async function renderContents({ isCurrent, previous, keepY }) {
       ? `<ul class="flex flex-col gap-2.5">${list
           .map(
             (p) => `<li><a class="card block" href="#/c/${encodeURIComponent(p.id)}">
-          <div class="flex items-center justify-between gap-2 text-[12px] text-muted"><span class="tabular-nums">${esc(p.date)} ${esc(p.time)} · No.${p.no ?? ''}${p.contentType ? ` · ${esc(p.contentType)}` : ''}</span><span class="badge ${p.validity === '유효' ? 'cf-good' : 'cf-mid'}">${esc(p.validity)}</span></div>
+          <div class="flex items-center justify-between gap-2 text-[12px] text-muted"><span class="tabular-nums">${esc(p.date)} ${esc(p.time)} · No.${p.no ?? ''}${p.contentType ? ` · ${esc(p.contentType)}` : ''}</span><span class="flex gap-1">${isImage(p) ? `<span class="badge bg-surface-2">${esc(t('nf.image'))}</span>` : ''}<span class="badge ${p.validity === '유효' ? 'cf-good' : 'cf-mid'}">${esc(p.validity)}</span></span></div>
           <p class="mt-1 text-[16px] font-semibold">${esc(p.title || t('xg.untitled'))}</p>
           ${p.projectId ? `<p class="text-[12px] text-muted">${icon('idea', 'size-3.5 inline')} ${esc(projectName(p.projectId))}</p>` : ''}
-          <div class="mt-2 grid grid-cols-4 gap-1.5 text-[12px]">${keys.map((k) => `<div class="rounded-[8px] px-2 py-1 ${CF[judge(k, stage(p)[k], baseline?.medians[k], p.validity)] ?? 'bg-surface-2'}"><p class="opacity-75">${esc(METRIC[k].zh)}</p><p class="font-semibold tabular-nums">${esc(fmt(k, stage(p)[k]) || '–')}</p></div>`).join('')}</div>
+          <div class="mt-2 grid grid-cols-4 gap-1.5 text-[12px]">${cardKeys(p).map((k) => `<div class="rounded-[8px] px-2 py-1 ${cardClass(p, k)}"><p class="opacity-75">${esc(METRIC[k].zh)}</p><p class="font-semibold tabular-nums">${esc(fmt(k, stage(p)[k]) || '–')}</p></div>`).join('')}</div>
         </a>${nextShot(p) ? `<a class="btn btn-secondary btn-sm mt-1.5" href="#/ocr/${encodeURIComponent(p.id)}">${icon('scan', 'size-4')}${esc(t(nextShot(p) === 'd1' ? 'cont.d1Shot' : 'cont.d2Shot'))}</a>` : ''}</li>`,
           )
           .join('')}</ul><div class="mt-3">${relativeNote()}</div>`
@@ -80,7 +86,10 @@ export async function renderPost([id], { isCurrent, keepY }) {
     return null;
   }
   const project = post.projectId ? await getProject(post.projectId) : null;
-  const model = await screenModel(posts, baseline);
+  // A 图文 post is compared with my earlier 图文 only: no video baseline, no rules learned from videos.
+  const image = isImage(post);
+  const model = image ? null : await screenModel(posts, baseline);
+  const imgRef = image ? imageMedians(posts, post, 'd1') : null;
   const report = analysePost(post, posts, baseline);
   // The funnel step to fix first, against my own records; plus what this post's ads showed.
   const focus = postFocus(post, posts, baseline);
@@ -103,14 +112,15 @@ export async function renderPost([id], { isCurrent, keepY }) {
   const eff = adEffect(post);
   const d1 = stage(post, 'd1');
   const d2 = stage(post, 'd2');
-  const shown = METRICS.filter((m) => m.key !== 'duration' || true);
+  const shown = METRICS.filter((m) => hasMetric(post, m.key));
+  const refOf = (k) => (image ? (imgRef.ready ? imgRef.medians[k] : null) : baseline?.medians[k]);
   const types = [...new Set([...settings.contentTypes, post.contentType].filter(Boolean))];
 
   const metricRows = shown
     .map((m) => {
-      const j = judge(m.key, d1[m.key], baseline?.medians[m.key], post.validity);
+      const j = judge(m.key, d1[m.key], refOf(m.key), post.validity);
       return `<tr><td><b>${esc(m.zh)}</b> <span class="text-[12px] text-muted">${esc(t(`m.${m.key}`))}</span>${m.computed ? ' <span class="text-muted" title="ƒ">ƒ</span>' : ''}</td>
-        <td class="num ${CF[j] ?? ''}">${esc(fmt(m.key, d1[m.key]))}</td><td class="num">${esc(fmt(m.key, baseline?.medians[m.key]))}</td><td class="num">${esc(fmt(m.key, d2[m.key]))}</td></tr>`;
+        <td class="num ${CF[j] ?? ''}">${esc(fmt(m.key, d1[m.key]))}</td><td class="num">${esc(fmt(m.key, refOf(m.key)))}</td><td class="num">${esc(fmt(m.key, d2[m.key]))}</td></tr>`;
     })
     .join('');
 
@@ -181,7 +191,8 @@ export async function renderPost([id], { isCurrent, keepY }) {
           <a class="btn btn-ghost btn-sm mt-2 -ml-3" href="#/p/${encodeURIComponent(project.id)}">${esc(t('post.openProject'))} ${icon('chevronRight', 'size-4')}</a>` : ''}
       </section>
       <section class="card mt-3"><h2 class="section-step">2 · ${esc(t('post.s.publish'))}</h2>
-        <div class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="mt-2 flex flex-wrap items-center gap-2"><span class="field-label !mb-0">${esc(t('nf.field'))}</span><div class="segmented !w-auto" role="radiogroup" aria-label="${esc(t('nf.field'))}">${FORMATS.map((f) => `<button type="button" role="radio" aria-checked="${post.format === f}" class="seg px-4 ${post.format === f ? 'is-active' : ''}" data-format="${f}">${esc(t(`nf.${f}`))}</button>`).join('')}</div><span class="text-[12px] text-muted">${esc(t('nf.fieldHelp'))}</span></div>
+        <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <label class="field"><span class="field-label">${esc(t('xg.type'))}</span><select class="input" id="p-type"><option value="">${esc(t('data.noType'))}</option>${types.map((x) => `<option ${x === post.contentType ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
           <label class="field"><span class="field-label">D+1 유효성</span><select class="input" id="p-validity">${VALIDITY.map((v) => `<option ${v === post.validity ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
           <label class="field"><span class="field-label">粉丝 <span class="font-normal text-muted">${esc(t('post.followersHint'))}</span></span><input class="input tabular-nums" inputmode="numeric" id="p-followers" value="${post.followers ?? ''}" placeholder="–" /></label>
@@ -201,19 +212,20 @@ export async function renderPost([id], { isCurrent, keepY }) {
         ${post.source ? `<p class="mt-2 text-[12px] text-muted">${esc(t('post.source', { file: post.source.file, sheet: post.source.sheet, row: post.source.row }))}</p>` : ''}
       </section>
       <section class="card mt-3"><h2 class="section-step">3 · ${esc(t('post.s.stats'))}</h2>
-        <div class="table-scroll mt-2"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th class="num" data-m="key">D+1</th><th class="num" data-m="inline">${esc(t('crit.fixed'))} V${baseline?.version ?? ''}</th><th class="num" data-m="inline">D+2</th></tr></thead><tbody>${metricRows}</tbody></table></div>
+        <div class="table-scroll mt-2"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th class="num" data-m="key">D+1</th><th class="num" data-m="inline">${image ? esc(t('nf.refCol', { n: imgRef.n })) : `${esc(t('crit.fixed'))} V${baseline?.version ?? ''}`}</th><th class="num" data-m="inline">D+2</th></tr></thead><tbody>${metricRows}</tbody></table></div>
+        ${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t(imgRef.ready ? (imgRef.reliable ? 'nf.refHelp' : 'nf.refHelpFew') : 'nf.refNone', { n: imgRef.n }))} ${esc(t('nf.videoOnly'))}</p>` : ''}
         <div class="mt-2">${relativeNote()}</div>
         ${post.screenshots.length ? `<p class="mt-2 text-[13px]"><a class="link-btn" href="#/ocr/${encodeURIComponent(post.id)}">${esc(t('post.shots', { n: post.screenshots.length }))}</a></p>` : ''}
         <div class="mt-3 flex flex-wrap gap-2">${['d1', 'd2'].map((w) => `<a class="btn btn-secondary btn-sm" href="#/ocr/${encodeURIComponent(post.id)}/${w}">${icon('scan', 'size-4')}${esc(t(Object.values(post[w] ?? {}).some((v) => v != null) ? 'post.reShot' : 'post.shot', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</a>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('post.reShotHelp'))}</p>
       </section>
-      <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${adFlowHtml(adTimeline(post, posts, baseline, { model }))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model })}</section>
+      <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('nf.adNote'))}</p>` : ''}${adFlowHtml(adTimeline(post, posts, baseline, { model }))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model })}</section>
       <section class="card mt-3"><h2 class="section-step">5 · ${esc(t('post.s.analysis'))}</h2>
         ${funnelHtml(post, posts, baseline, 'd1', model)}
-        ${insightList('pf', focus.items.filter((item) => item.key === 'profileConv'))}
-        ${expHtml()}
+        ${image ? '' : insightList('pf', focus.items.filter((item) => item.key === 'profileConv'))}
+        ${image ? '' : expHtml()}
         ${noteMetaHtml(post.d1Meta, post, 'D+1', { posts })}${noteMetaHtml(post.d2Meta, post, 'D+2', { posts })}
-        <div class="mt-3">${reportHtml()}</div></section>
+        ${image ? '' : `<div class="mt-3">${reportHtml()}</div>`}</section>
       <button type="button" class="btn btn-ghost text-danger mt-4" id="p-delete">${icon('trash', 'size-4')}${esc(t('post.delete'))}</button>`,
   });
 
@@ -239,6 +251,8 @@ export async function renderPost([id], { isCurrent, keepY }) {
     }
   });
   root.addEventListener('click', async (e) => {
+    const format = e.target.closest('[data-format]')?.dataset.format;
+    if (format) return format === post.format ? undefined : save({ format });
     const sub = e.target.closest('[data-subtype]')?.dataset.subtype;
     if (sub) {
       const next = post.subTypes.includes(sub) ? post.subTypes.filter((x) => x !== sub) : [...post.subTypes, sub];

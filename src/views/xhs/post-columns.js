@@ -5,6 +5,7 @@ import { fmt, parseInput, toEditText, yuan } from '../../xhs/format.js';
 import { METRICS, VALIDITY, computeStage } from '../../xhs/metrics.js';
 import { judge, validSeq } from '../../xhs/stats.js';
 import { postAdSummary } from '../../xhs/ad-report.js';
+import { isImage } from '../../xhs/note-format.js';
 
 /*
  * Columns of the "XHS배포기록" table, in the original sheet order (B … AX), plus the app's
@@ -118,13 +119,14 @@ export function editTextOf(col, v) {
 export function renderPostCell(post, col, v, ctx) {
   if (col.id === 'title') {
     const badge = post.validity === '광고혼입' ? `<span class="badge cf-mid">${esc(t('xg.admixed'))}</span>` : post.isNew ? `<span class="badge cf-good">${esc(t('xg.new'))}</span>` : '';
-    return { text: v, html: `<span class="inline-flex w-full items-center gap-1"><span class="truncate">${esc(v || t('xg.untitled'))}</span>${badge}<button type="button" class="grid-open" data-open-row="${ctx.rowIndex(post)}" aria-label="${esc(t('xg.open'))}">${icon('chevronRight', 'size-4')}</button></span>` };
+    const fmtBadge = isImage(post) ? `<span class="badge bg-surface-2">${esc(t('nf.image'))}</span>` : '';
+    return { text: v, html: `<span class="inline-flex w-full items-center gap-1"><span class="truncate">${esc(v || t('xg.untitled'))}</span>${fmtBadge}${badge}<button type="button" class="grid-open" data-open-row="${ctx.rowIndex(post)}" aria-label="${esc(t('xg.open'))}">${icon('chevronRight', 'size-4')}</button></span>` };
   }
   if (col.kind === 'metric') {
     const text = fmt(col.metric, v);
     let cls = '';
     let title = '';
-    if (col.stage === 'd1' && ctx.baseline) {
+    if (col.stage === 'd1' && ctx.baseline && !isImage(post)) {
       const j = judge(col.metric, v, ctx.baseline.medians[col.metric], post.validity);
       cls = CF[j] ?? '';
       if (j && post.validity === '광고혼입') title = t('xg.adRef');

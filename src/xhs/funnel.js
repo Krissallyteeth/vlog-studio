@@ -1,8 +1,9 @@
 import { adInWindow } from './ad-report.js';
 import { editingPlan } from './feedback.js';
 import { METRIC } from './metrics.js';
-import { median, relDiff, stage } from './stats.js';
+import { median, ordered, relDiff, stage } from './stats.js';
 import { applies } from './learn-apply.js';
+import { MIN_COMPARE, RELIABLE, isImage, isValidRecord } from './note-format.js';
 
 /*
  * Funnel card for one post: 노출 → 클릭 → 시청(오프닝) → 시청(중후반) → 반응 → 팔로우.
@@ -37,6 +38,8 @@ export const STEPS = [
   { key: 'follow', metrics: ['followRate'] },
 ];
 export const MAX_CHECKS = 2;
+/** 图文 has no watching steps: 노출 → 클릭 → 반응 → 팔로우. */
+export const IMAGE_STEPS = STEPS.filter((s) => s.key !== 'opening' && s.key !== 'depth');
 
 /** All values of a post at a stage, including the per-view rates. */
 export function funnelValues(post, which = 'd1') {
@@ -67,6 +70,28 @@ export function funnelReference(posts, baseline, which = 'd1') {
   return { which, medians, counts, version: baseline.version };
 }
 
+/**
+ * Reference for an image post: medians of my earlier valid 图文 posts at the same stage, without
+ * ads before that stage's cut. Null under MIN_COMPARE posts; `reliable` from RELIABLE posts.
+ */
+export function imageReference(posts, post, which = 'd1') {
+  const list = ordered(posts);
+  const idx = list.findIndex((p) => p.id === post.id);
+  const before = (idx < 0 ? list : list.slice(0, idx)).filter((p) => p.id !== post.id && isImage(p) && isValidRecord(p) && !adInWindow(p, which).any);
+  const medians = {};
+  const counts = {};
+  for (const step of IMAGE_STEPS) {
+    for (const k of step.metrics) {
+      const vals = before.map((p) => funnelValues(p, which)[k]).filter(isNum);
+      counts[k] = vals.length;
+      medians[k] = median(vals);
+    }
+  }
+  const n = Math.max(0, ...Object.values(counts));
+  if (n < MIN_COMPARE) return { which, medians: {}, counts, n, image: true, ready: false };
+  return { which, medians, counts, n, image: true, ready: true, reliable: n >= RELIABLE };
+}
+
 function metricState(k, value, base) {
   const rel = relDiff(value, base, dirOf(k));
   if (!isNum(rel)) return { key: k, value: isNum(value) ? value : null, base: isNum(base) ? base : null, rel: null, state: 'missing' };
@@ -84,6 +109,10 @@ function stepState(metrics) {
 
 /** The checks for a weak step, reusing the editing actions of the existing feedback. */
 function checksFor(step, post) {
+  if (isImage(post)) {
+    const key = `img${step.key[0].toUpperCase()}${step.key.slice(1)}`;
+    return { actions: [key], check: key };
+  }
   if (step.key === 'traffic') return { actions: ['traffic'], check: 'traffic' };
   if (step.key === 'follow') return { actions: ['follow'], check: 'follow' };
   if (step.key === 'opening') return editingPlan('retain5s', post);
@@ -104,6 +133,7 @@ function checksFor(step, post) {
  * the next post go last (edit). Without it: top-down, as before.
  */
 export function postFunnel(post, posts, baseline, which = 'd1', model = null) {
+  if (isImage(post)) return imageFunnel(post, posts, which);
   const ref = funnelReference(posts, baseline, which);
   const values = funnelValues(post, which);
   const hasValues = STEPS.some((s) => s.metrics.some((k) => isNum(values[k])));
@@ -156,4 +186,37 @@ export function postFunnel(post, posts, baseline, which = 'd1', model = null) {
   }
   const missing = steps.filter((s) => s.state === 'missing').map((s) => s.key);
   return { ...base, checks, missing, learned, status: checks.length ? 'checks' : missing.length ? 'partial' : 'steady' };
+}
+
+/**
+ * The funnel of a 图文 post: its own four steps against my earlier 图文 posts. The video baseline
+ * and what was learned from videos are not used. Status 'imageBaseline' until two earlier 图文.
+ */
+function imageFunnel(post, posts, which) {
+  const ref = imageReference(posts, post, which);
+  const values = funnelValues(post, which);
+  const ads = adInWindow(post, which);
+  const mixed = !isValidRecord(post) || ads.any;
+  const steps = IMAGE_STEPS.map((s) => {
+    const metrics = s.metrics.map((k) => metricState(k, values[k], ref.ready ? ref.medians[k] : null));
+    return { key: s.key, metrics, state: stepState(metrics) };
+  });
+  const meta = post[`${which}Meta`];
+  const searchShare = isNum(meta?.sources?.search) ? meta.sources.search : null;
+  const hasValues = IMAGE_STEPS.some((s) => s.metrics.some((k) => isNum(values[k])));
+  const base = { which, image: true, steps, ref, values, mixed, ads, searchShare, checks: [], missing: [] };
+  if (!ref.ready) return { ...base, status: 'imageBaseline' };
+  if (!hasValues) return { ...base, status: 'metrics' };
+  if (mixed) {
+    for (const s of steps) s.reference = true;
+    return { ...base, status: 'mixed' };
+  }
+  const firstWeak = steps.findIndex((s) => s.state === 'weak');
+  const checks = steps.filter((s) => s.state === 'weak').slice(0, MAX_CHECKS).map((s) => ({ step: s.key, evidence: 'metric', metrics: s.metrics.filter((m) => m.state === 'weak'), ...checksFor(s, post) }));
+  steps.forEach((s, i) => {
+    s.bottleneck = checks.some((c) => c.step === s.key);
+    s.reference = !ref.reliable || (firstWeak >= 0 && i > firstWeak && !s.bottleneck);
+  });
+  const missing = steps.filter((s) => s.state === 'missing').map((s) => s.key);
+  return { ...base, checks, missing, learned: false, status: checks.length ? 'checks' : missing.length ? 'partial' : 'steady' };
 }

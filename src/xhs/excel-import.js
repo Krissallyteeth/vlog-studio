@@ -146,6 +146,7 @@ const FIXED_HEADERS = {
   '유형(앱)': 'contentType', // written by the app's own Excel export
   '보조 유형(앱)': 'subTypes',
   '협찬(앱)': 'sponsored',
+  '형식(앱)': 'format',
 };
 
 function headerField(name) {
@@ -165,7 +166,10 @@ const NUM_FIELDS = ['no', 'followers', 'expectedFollowersD1', 'expectedFollowers
 /** App-only columns written by the app's own export: '보조 유형' = "a, b", '협찬' = Y. */
 export const splitTypes = (v) => (v == null ? [] : String(v).split(/[,，、\n]+/).map((x) => x.trim()).filter(Boolean));
 export const isYes = (v) => v === true || /^(y|yes|o|true|1|예|협찬|是)$/i.test(String(v ?? '').trim());
-const APP_TEXT = { subTypes: (p) => (p.subTypes ?? []).join(', '), sponsored: (p) => (p.sponsored ? 'Y' : '') };
+/** '형식(앱)': 图文 (or image / 이미지) = an image post; anything else = video. */
+export const toFormat = (v) => (/^(图文|圖文|image|이미지)$/i.test(String(v ?? '').trim()) ? 'image' : 'video');
+const APP_TEXT = { subTypes: (p) => (p.subTypes ?? []).join(', '), sponsored: (p) => (p.sponsored ? 'Y' : ''), format: (p) => (p.format === 'image' ? '图文' : '') };
+const APP_PARSE = { subTypes: splitTypes, sponsored: isYes, format: toFormat };
 
 const toNum = (c) => (c && typeof c.v === 'number' ? c.v : null);
 const close = (a, b) => (a == null && b == null) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
@@ -255,6 +259,7 @@ function parsePosts(ws, fileName) {
       else if (TEXT_FIELDS.includes(map.field)) raw[map.field] = c.v == null ? '' : String(c.v);
       else if (map.field === 'subTypes') raw.subTypes = splitTypes(c.v);
       else if (map.field === 'sponsored') raw.sponsored = isYes(c.v);
+      else if (map.field === 'format') raw.format = toFormat(c.v);
     }
     // D+2 duration was a formula copying D+1 (AO = U); no separate input exists.
     const post = normalizePost({
@@ -279,7 +284,7 @@ function parsePosts(ws, fileName) {
         comparisons.push({ ...base, field: `${map.stage}.${map.metric}`, app: fmtApp(map.metric, stored), status: bad ? 'check' : close(c.v, stored) ? 'ok' : 'mismatch', note: bad ? 'not-a-number' : '' });
       } else if (map.field) {
         const stored = APP_TEXT[map.field] ? APP_TEXT[map.field](post) : post[map.field];
-        const same = APP_TEXT[map.field] ? APP_TEXT[map.field](normalizePost({ contentType: post.contentType, [map.field]: map.field === 'subTypes' ? splitTypes(c.v) : isYes(c.v) })) === stored : NUM_FIELDS.includes(map.field) ? close(toNum(c), stored) : String(c.v ?? '') === String(stored ?? '') || (map.field === 'time' && String(c.v).slice(0, 5) === stored);
+        const same = APP_TEXT[map.field] ? APP_TEXT[map.field](normalizePost({ contentType: post.contentType, [map.field]: APP_PARSE[map.field](c.v) })) === stored : NUM_FIELDS.includes(map.field) ? close(toNum(c), stored) : String(c.v ?? '') === String(stored ?? '') || (map.field === 'time' && String(c.v).slice(0, 5) === stored);
         const check = map.field === 'validity' && !['유효', '광고혼입', '미확인'].includes(String(c.v));
         comparisons.push({ ...base, field: map.field, app: String(stored ?? ''), status: check ? 'check' : same ? 'ok' : 'mismatch' });
       }
@@ -507,7 +512,7 @@ export function matchExisting(records, existingPosts) {
 /** Merges an Excel record into an existing post, keeping app-only fields (type, link, screenshots, manual ads). */
 export function mergeInto(existing, incoming) {
   const manualAds = existing.ads.filter((a) => !a.sourceText);
-  return { ...incoming, id: existing.id, contentType: existing.contentType, subTypes: existing.subTypes, sponsored: existing.sponsored, projectId: existing.projectId, screenshots: existing.screenshots, ads: [...manualAds, ...incoming.ads], createdAt: existing.createdAt };
+  return { ...incoming, id: existing.id, contentType: existing.contentType, subTypes: existing.subTypes, sponsored: existing.sponsored, format: existing.format, projectId: existing.projectId, screenshots: existing.screenshots, ads: [...manualAds, ...incoming.ads], createdAt: existing.createdAt };
 }
 
 // ── Entry point ───────────────────────────────────────

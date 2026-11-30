@@ -20,6 +20,8 @@ import { operatingInsightsHtml } from './operating-insights.js';
 import { bindTypeTable, typeTableHtml } from './type-table.js';
 import { bindLearning, learningCardHtml, loadLearning, updateLearningLog } from './learning.js';
 import { learnModel } from '../../xhs/learning.js';
+import { isVideo } from '../../xhs/note-format.js';
+import { bindFormatCompare, formatCompareHtml } from './format-compare.js';
 
 const CHARTS = [
   { key: 'views' },
@@ -32,9 +34,13 @@ const CHARTS = [
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
 export async function renderDashboard({ isCurrent, keepY }) {
-  const [posts, income, baseline, settings, learning] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning()]);
+  const [all, income, baseline, settings, learning] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning()]);
+  // Every analysis below is the video track; 图文 posts are compared in their own card and on
+  // their own pages. Account totals (posts, followers, money) count both formats.
+  const posts = all.filter(isVideo);
+  const images = all.length - posts.length;
   const model = learnModel(posts, baseline, learning, { experiments: settings.experiments });
-  const learnLog = posts.length ? await updateLearningLog(model, learning) : learning.log;
+  const learnLog = all.length ? await updateLearningLog(model, learning) : learning.log;
   if (!isCurrent()) return null;
   const list = ordered(posts);
   const valid = validPosts(posts);
@@ -43,10 +49,10 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const rViews = recent.length ? median(recent.map((p) => stage(p).views)) : null;
   const rCtr = recent.length ? median(recent.map((p) => stage(p).ctr)) : null;
   const impViews = relDiff(rViews, baseline?.medians.views, 1);
-  const followersD1 = posts.reduce((s, p) => s + (stage(p).newFollowers ?? 0), 0);
-  const withFans = list.filter((p) => typeof p.followers === 'number');
+  const followersD1 = all.reduce((s, p) => s + (stage(p).newFollowers ?? 0), 0);
+  const withFans = ordered(all).filter((p) => typeof p.followers === 'number');
   const fanGrowth = withFans.length > 1 ? withFans.at(-1).followers - withFans[0].followers : null;
-  const ads = adTotals(posts);
+  const ads = adTotals(all);
   const cash = income.reduce((s, x) => s + (x.cashKRW ?? 0), 0);
   const inKind = income.reduce((s, x) => s + (x.inKindKRW ?? 0), 0);
 
@@ -69,7 +75,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const opsLines = () =>
     opsConclusion(brief).map((c) => (c.key === 'fix' ? t('ops.c.fix', { m: t(`m.${c.metric}`), act: t(`ops.c.act.${c.metric}`) }) : t(`ops.c.${c.key}`, c.vars ?? {})));
   // Ad decisions: posts waiting for one, and how following (or not) the advice turned out.
-  const rec = adviceRecord(posts, baseline);
+  const rec = adviceRecord(all, baseline); // ad advice compares each post with its own format
   const adviceCard = () => {
     const pend = rec.pending.slice(-3).reverse();
     const line = (g, k) => (g.n ? `<li>${esc(t(k, { n: g.measured ?? g.n, cost: g.cost == null ? '–' : yuan(g.cost), good: g.good }))}</li>` : '');
@@ -96,9 +102,9 @@ export async function renderDashboard({ isCurrent, keepY }) {
       ${tagged ? `<ul class="mt-2 flex flex-col gap-1.5">${rows.join('')}</ul>${conclusion(expLines(expRes))}` : `<p class="mt-2 text-[13px] text-muted">${esc(t('xp.none'))}</p>`}
       <p class="mt-2 text-[12px] text-muted">${esc(t('xp.note'))}</p></section>`;
   };
-  const analysis = adAnalysisSection({ posts, income, settings, baseline }, () => navigate('/xhs', { replace: true }));
+  const analysis = adAnalysisSection({ posts: all, income, settings, baseline }, () => navigate('/xhs', { replace: true }));
   // Each post's ads, for the chart tooltips: real money, goals, price of a follower.
-  const adByPost = new Map(postRows(posts).map((r) => [r.post.id, r]));
+  const adByPost = new Map(postRows(all).map((r) => [r.post.id, r]));
   const adNote = (p) => {
     const r = adByPost.get(p.id);
     if (!r || !r.spend) return '';
@@ -107,7 +113,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
     return t('chart.ad', { spend: yuan(r.spend), goal: goals || '–', per: follows ? t('chart.adPer', { v: yuan(r.spend / follows) }) : '' });
   };
   const kpi = (label, value, sub = '', cls = '') => `<div class="kpi ${cls}"><p class="kpi-label">${esc(label)}</p><p class="kpi-value">${esc(value)}</p>${sub ? `<p class="text-[11px] opacity-75">${esc(sub)}</p>` : ''}</div>`;
-  const empty = !posts.length;
+  const empty = !all.length;
 
   const root = xhsPage({
     nav: 'xhs',
@@ -119,7 +125,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
       ? `<div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
       : `
       <div class="kpi-grid">
-        ${kpi(t('dash.k.posts'), String(posts.length), t('dash.k.postsSub', { ad: crit.adMixedCount, unknown: crit.unknownCount }))}
+        ${kpi(t('dash.k.posts'), String(all.length), [t('dash.k.postsSub', { ad: crit.adMixedCount, unknown: crit.unknownCount }), images ? t('nf.kpi', { n: images }) : ''].filter(Boolean).join(' · '))}
         ${kpi(t('dash.k.valid'), String(valid.length))}
         ${kpi(t('dash.k.rViews'), rViews == null ? '–' : fmt('views', rViews), t('dash.k.recentSub'))}
         ${kpi(t('dash.k.rCtr'), rCtr == null ? '–' : fmt('ctr', rCtr), t('dash.k.recentSub'))}
@@ -159,6 +165,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
               .join('')}</tbody></table></div>
             <p class="mt-2 text-[12px] text-muted">${esc(t('dash.clickRow'))}</p>
           </section>
+          ${formatCompareHtml(all)}
           ${typeTableHtml(posts)}
           ${learningCardHtml(model, learnLog)}
           ${longTermHtml(posts, baseline, crit)}
@@ -215,6 +222,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   }
   if (!empty) analysis.bind(root);
   if (!empty) bindTypeTable(root, posts, settings);
+  if (!empty) bindFormatCompare(root, all);
   if (!empty) bindLearning(root);
   // Opened from Data → 광고기록 "see the analysis": go to that section.
   try {

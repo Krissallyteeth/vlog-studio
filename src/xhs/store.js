@@ -137,6 +137,8 @@ export function normalizePost(raw = {}, now = Date.now()) {
     title: str(raw.title).trim(),
     date: DATE_RE.test(raw.date) ? raw.date : '',
     time: TIME_RE.test(raw.time) ? raw.time.slice(0, 5) : '',
+    // 'video' or 'image' (图文). Older records are videos: the app only handled videos before.
+    format: raw.format === 'image' ? 'image' : 'video',
     contentType: str(raw.contentType),
     // Other kinds of content in the same video (the main type is the one the title and cover promise).
     subTypes: [...new Set((Array.isArray(raw.subTypes) ? raw.subTypes : []).map((x) => str(x).trim()).filter((x) => x && x !== str(raw.contentType)))].slice(0, 10),
