@@ -526,3 +526,11 @@
   학습 현황에 상위 3개, 검색 근거 "자료 복사"에 "[내 계정 제목 패턴]" 절과 규칙 7 추가(학습 상태·잠금 반영).
 - 주요 파일: `src/xhs/learning.js`, `src/xhs/search-evidence.js`(`buildBrief` `myTitles`), `src/views/xhs/{learning,search}.js`, `src/i18n/{ko,en,zh}.js`(18개, CRLF 유지), `tests/learning.test.js`(+5).
 - 검증: Vitest 310개, 빌드·하위 경로 검사, 가상 게시물 22편으로 PC·390px(기준 제안·검토 버튼, 제목 패턴, 콘솔 오류·가로 넘침 없음).
+
+### [Claude] 2026-12-05 — Supabase 자동 정지 해제 + 정지 방지 예약 작업
+- Supabase 프로젝트가 무료 요금제의 미사용 자동 정지(INACTIVE) 상태였음 → 사용자 요청으로 복원(restore). ACTIVE_HEALTHY 확인,
+  데이터 개수 확인(게시물 15, 수익 1, 메타 5, 기획 4 — 내용은 보지 않음).
+- `.github/workflows/keep-supabase-awake.yml`: 3일마다(03:17 UTC) + 수동 실행. `.env.production`의 공개 키로 REST에 읽기 요청 1번
+  (RLS 때문에 비로그인 요청은 행 0개, 데이터 읽기·변경 없음). 응답이 2xx가 아니면 실패 → GitHub 실패 알림.
+- 참고: GitHub는 저장소에 60일간 활동이 없으면 예약 작업을 멈춤(커밋이 있으면 계속 유지). 이 작업 환경의 네트워크는
+  supabase.co를 막아 여기서는 시험하지 못하고 GitHub에서 수동 실행으로 확인.
