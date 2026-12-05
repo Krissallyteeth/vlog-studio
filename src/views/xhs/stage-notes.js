@@ -35,11 +35,28 @@ export function noteAdviceHtml(post, which, posts, experiments, { title = true }
     <p class="mt-1 text-[11px] text-muted">${esc(t('sn.footer'))}</p></div>`;
 }
 
-/** Buttons for the cover experiment items (current choices in `chosen`). */
-export function coverPickerHtml(experiments, chosen = {}) {
-  const items = coverItems(experiments);
-  if (!items.length) return `<p class="text-[12px] text-muted">${esc(t('sn.noCoverItem'))} <a class="link-btn" href="#/data/rules">${esc(t('xp.manage'))}</a></p>`;
+/** Buttons for the experiment items (cover items first; only those with `coverOnly`). */
+export function expPickerHtml(experiments, chosen = {}, { coverOnly = false } = {}) {
+  const covers = coverItems(experiments);
+  const items = coverOnly ? covers : [...covers, ...(experiments ?? []).filter((ex) => !covers.includes(ex))];
+  if (!items.length) return `<p class="text-[12px] text-muted">${esc(t(coverOnly ? 'sn.noCoverItem' : 'sn.noExpItem'))} <a class="link-btn" href="#/data/rules">${esc(t('xp.manage'))}</a></p>`;
   return `<div class="flex flex-col gap-2">${items
     .map((ex) => `<div class="flex flex-wrap items-center gap-2 text-[13px]"><span class="min-w-[6rem] font-medium">${esc(ex.name)}</span><div class="segmented !w-auto" role="radiogroup">${['', ...ex.options].map((o) => `<button type="button" class="seg px-3 ${(chosen[ex.id] ?? '') === o ? 'is-active' : ''}" data-cover-exp="${esc(ex.id)}" data-opt="${esc(o)}" aria-checked="${(chosen[ex.id] ?? '') === o}">${esc(o || '–')}</button>`).join('')}</div></div>`)
     .join('')}</div>`;
+}
+
+/**
+ * The post fields otherwise picked on the post detail (type, validity, region, plan, sub-tags,
+ * sponsored), for the D+1 upload. `info` holds the current choices.
+ */
+export function postInfoHtml(info, { types, subTypeChoices, projects, validity, regionOptions }) {
+  return `<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <label class="field"><span class="field-label">${esc(t('xg.type'))}</span><select class="input" data-info="contentType"><option value="">${esc(t('data.noType'))}</option>${types.map((x) => `<option ${x === info.contentType ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      <label class="field"><span class="field-label">${esc(t('sn.validity'))}</span><select class="input" data-info="validity">${validity.map((v) => `<option ${v === info.validity ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      <label class="field"><span class="field-label">${esc(t('oi.regionField'))}</span><select class="input" data-info="shootRegion">${regionOptions(info.shootRegion)}</select></label>
+      <label class="field"><span class="field-label">${esc(t('post.linkProject'))}</span><select class="input" data-info="projectId"><option value="">${esc(t('post.noProject'))}</option>${projects.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === info.projectId ? 'selected' : ''}>${esc(pr.name)}${pr.startDate ? ` · ${esc(pr.startDate)}` : ''}</option>`).join('')}</select></label>
+    </div>
+    <p class="field-label mt-3">${esc(t('tt.subTypes'))} <span class="font-normal text-muted">${esc(t('tt.subTypesHelp'))}</span></p>
+    <div class="mt-1 flex flex-wrap gap-1.5">${subTypeChoices.filter((x) => x !== info.contentType).map((x) => `<button type="button" class="pill ${info.subTypes.includes(x) ? 'cf-good' : 'pill-muted'}" aria-pressed="${info.subTypes.includes(x)}" data-info-sub="${esc(x)}">${esc(x)}</button>`).join('') || '<span class="text-[12px] text-muted">–</span>'}</div>
+    <label class="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" data-info="sponsored" ${info.sponsored ? 'checked' : ''} /> <b>${esc(t('tt.sponsored'))}</b> <span class="text-muted">${esc(t('tt.sponsoredHelp'))}</span></label>`;
 }
