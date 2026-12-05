@@ -1,5 +1,5 @@
 import { compressImage } from '../../data/media.js';
-import { bindQuote, quoteCardHtml } from './ad-quote.js';
+import { bindQuote, quoteCardHtml, quotePasteTarget } from './ad-quote.js';
 import { uid } from '../../lib/ids.js';
 import { t } from '../../i18n/index.js';
 import { navigate } from '../../router.js';
@@ -112,7 +112,9 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   });
 
   const thumbs = $('#ocr-thumbs', root);
-  bindQuote(root, () => ({ post: post(), stage: state.stage }));
+  // A new post: the estimate read now is saved with the post and its numbers.
+  state.pendingQuotes = [];
+  bindQuote(root, () => ({ post: post(), stage: state.stage, title: $('#ocr-new-title', root)?.value.trim() ?? '', hold: (q) => state.pendingQuotes.push(q) }));
   const result = $('#ocr-result', root);
   // D+2 of an existing post: the "ad before the D+2 cut?" question, right on the upload screen.
   const drawAdAsk = () => {
@@ -330,6 +332,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       title: t('ocr.confirmTitle', { title: target.title, stage: state.stage === 'd1' ? 'D+1' : 'D+2' }),
       body: `<div class="table-scroll max-h-[50vh]"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th class="num">${esc(t('grid.before'))}</th><th class="num">${esc(t('grid.after'))}</th></tr></thead><tbody>${changes.map((c) => `<tr><td>${esc(METRIC[c.k].zh)}</td><td class="num text-muted">${esc(fmt(c.k, c.before) || '∅')}</td><td class="num font-semibold">${esc(fmt(c.k, c.after))}</td></tr>`).join('') || `<tr><td colspan="3" class="text-muted">${esc(t('ocr.noChange'))}</td></tr>`}</tbody></table></div>
         ${infoChanges.length || expChanges.length || noteChanged ? `<ul class="mt-2 list-disc pl-5 text-[13px]">${infoChanges.map(infoLine).join('')}${expChanges.map((ex) => `<li>${esc(t('sn.confirmExp', { name: ex.name, opt: state.exp[ex.id] || '–' }))}</li>`).join('')}${noteChanged ? `<li>${esc(noteNow ? t('sn.confirmNote', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' }) : t('sn.confirmNoteClear', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' }))}</li>` : ''}</ul>` : ''}
+        ${state.postId === 'new' && state.pendingQuotes.length ? `<p class="mt-2 text-[13px]">${esc(t('aq.withPost', { n: state.pendingQuotes.length }))}</p>` : ''}
         ${pending.length ? `<p class="mt-2 text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('ocr.pendingLeft', { list: pending.map((k) => METRIC[k].zh).join(', ') }))}</p>` : ''}
         <p class="mt-2 text-[12px] text-muted">${esc(keep ? t('ocr.willKeep', { n: state.images.length }) : t('ocr.wontKeep'))}</p>
         <div class="mt-3 grid grid-cols-[1fr_2fr] gap-2"><button type="button" class="btn btn-secondary" data-v="">${esc(t('common.cancel'))}</button><button type="button" class="btn btn-primary" data-v="1">${esc(t('ocr.saveConfirm'))}</button></div>`,
@@ -350,6 +353,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     }
     updated.experiments = exp;
     for (const k of infoChanges) updated[k] = info[k];
+    if (state.postId === 'new' && state.pendingQuotes.length) updated.adQuotes = [...(updated.adQuotes ?? []), ...state.pendingQuotes];
     updated.stageNotes = { ...(target.stageNotes ?? {}), [state.stage]: noteNow };
     if ($('#ocr-fix-title', root)?.checked && state.extras?.title) updated.title = state.extras.title;
     // An ad before the D+2 cut, results to come: a placeholder the order screenshot replaces later.
@@ -385,6 +389,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     if (e.target.id === 'ocr-post') {
       state.postId = e.target.value;
       state.adAsk = undefined;
+      state.pendingQuotes = [];
       loadNotes();
       drawNew();
       drawAdAsk();
@@ -517,7 +522,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     drop.classList.remove('is-dragging');
     addFiles(e.dataTransfer.files);
   });
-  const onPaste = (e) => e.clipboardData?.files?.length && addFiles(e.clipboardData.files);
+  const onPaste = (e) => !quotePasteTarget(root) && e.clipboardData?.files?.length && addFiles(e.clipboardData.files);
   window.addEventListener('paste', onPaste);
   return { kind: 'xhs-ocr', destroy: () => window.removeEventListener('paste', onPaste) };
 }
