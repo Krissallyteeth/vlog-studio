@@ -15,6 +15,13 @@ export default {
   "pwa.update": "有新版本。你的记录会保留。",
   "pwa.updateBtn": "更新",
   "pwa.offlineReady": "现在可以离线使用了。",
+  "pwa.checkTitle": "应用更新",
+  "pwa.current": "当前版本 {v}",
+  "pwa.checkBtn": "检查新版本",
+  "pwa.checking": "检查中…",
+  "pwa.updating": "正在切换到新版本，稍后会重新打开。",
+  "pwa.latest": "已是最新版本。",
+  "pwa.unsupported": "此浏览器无法检查，请在浏览器中刷新页面。",
 
   "common.ok": "确定",
   "common.cancel": "取消",

@@ -15,6 +15,13 @@ export default {
   "pwa.update": "새 버전이 있어요. 기록은 그대로 유지돼요.",
   "pwa.updateBtn": "업데이트",
   "pwa.offlineReady": "이제 오프라인에서도 사용할 수 있어요.",
+  "pwa.checkTitle": "앱 업데이트",
+  "pwa.current": "지금 버전 {v}",
+  "pwa.checkBtn": "새 버전 확인",
+  "pwa.checking": "확인 중…",
+  "pwa.updating": "새 버전으로 바꾸는 중이에요. 잠시 후 다시 열려요.",
+  "pwa.latest": "이미 최신 버전이에요.",
+  "pwa.unsupported": "이 브라우저에서는 확인할 수 없어요. 브라우저에서 새로고침해 주세요.",
 
   "common.ok": "확인",
   "common.cancel": "취소",

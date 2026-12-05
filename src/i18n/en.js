@@ -15,6 +15,13 @@ export default {
   "pwa.update": "A new version is available. Your notes stay as they are.",
   "pwa.updateBtn": "Update",
   "pwa.offlineReady": "Ready to use offline.",
+  "pwa.checkTitle": "App update",
+  "pwa.current": "Current version {v}",
+  "pwa.checkBtn": "Check for update",
+  "pwa.checking": "Checking…",
+  "pwa.updating": "Switching to the new version. The app reopens in a moment.",
+  "pwa.latest": "You have the latest version.",
+  "pwa.unsupported": "Cannot check in this browser. Reload the page in the browser.",
 
   "common.ok": "OK",
   "common.cancel": "Cancel",
