@@ -169,6 +169,8 @@ export function normalizePost(raw = {}, now = Date.now()) {
     experiments: Object.fromEntries(Object.entries(raw.experiments && typeof raw.experiments === 'object' ? raw.experiments : {}).filter(([k, v]) => typeof k === 'string' && typeof v === 'string' && v)),
     // What else was tried on this post, in the user's words ("인트로부터 나레이션").
     experimentNote: str(raw.experimentNote).slice(0, 1000),
+    // Anything unusual noted when uploading the D+1 / D+2 screenshots ("표지 중간에 바꿈").
+    stageNotes: Object.fromEntries(['d1', 'd2'].map((k) => [k, str(raw.stageNotes?.[k]).slice(0, 1000)]).filter(([, v]) => v.trim())),
     // Title and hashtags chosen on the search-evidence screen (and the search they came from).
     searchPick: normalizeSearchPick(raw.searchPick),
     // What the D+1 / D+2 screenshots showed besides the metrics: when the data was cut, the

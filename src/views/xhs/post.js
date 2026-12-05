@@ -24,6 +24,7 @@ import { screenModel } from './learning.js';
 import { SPONSOR_TYPES } from '../../xhs/type-table.js';
 import { regionOptions } from './operating-insights.js';
 import { relativeNote, xhsPage } from './shell.js';
+import { noteAdviceHtml } from './stage-notes.js';
 
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
@@ -206,12 +207,16 @@ export async function renderPost([id], { isCurrent, keepY }) {
         ${post.screenshots.length ? `<p class="mt-2 text-[13px]"><a class="link-btn" href="#/ocr/${encodeURIComponent(post.id)}">${esc(t('post.shots', { n: post.screenshots.length }))}</a></p>` : ''}
         <div class="mt-3 flex flex-wrap gap-2">${['d1', 'd2'].map((w) => `<a class="btn btn-secondary btn-sm" href="#/ocr/${encodeURIComponent(post.id)}/${w}">${icon('scan', 'size-4')}${esc(t(Object.values(post[w] ?? {}).some((v) => v != null) ? 'post.reShot' : 'post.shot', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</a>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('post.reShotHelp'))}</p>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">${['d1', 'd2'].map((w) => `<label class="field"><span class="field-label">${esc(t('sn.noteLabel', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</span><textarea class="input min-h-[64px]" data-stage-note="${w}" rows="2" maxlength="1000" placeholder="${esc(t('sn.notePh'))}">${esc(post.stageNotes?.[w] ?? '')}</textarea></label>`).join('')}</div>
+        <p class="mt-1 text-[12px] text-muted">${esc(t('sn.noteHelpPost'))}</p>
       </section>
       <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${adFlowHtml(adTimeline(post, posts, baseline, { model }))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model })}</section>
       <section class="card mt-3"><h2 class="section-step">5 · ${esc(t('post.s.analysis'))}</h2>
         ${funnelHtml(post, posts, baseline, 'd1', model)}
         ${insightList('pf', focus.items.filter((item) => item.key === 'profileConv'))}
         ${expHtml()}
+        ${noteAdviceHtml(post, 'd1', posts, settings.experiments)}
+        ${post.stageNotes?.d2 || Object.values(post.d2 ?? {}).some((v) => v != null) ? noteAdviceHtml(post, 'd2', posts, settings.experiments) : ''}
         ${noteMetaHtml(post.d1Meta, post, 'D+1', { posts })}${noteMetaHtml(post.d2Meta, post, 'D+2', { posts })}
         <div class="mt-3">${reportHtml()}</div></section>
       <button type="button" class="btn btn-ghost text-danger mt-4" id="p-delete">${icon('trash', 'size-4')}${esc(t('post.delete'))}</button>`,
@@ -231,6 +236,8 @@ export async function renderPost([id], { isCurrent, keepY }) {
     if (e.target.id === 'p-region') save({ shootRegion: e.target.value });
     if (e.target.id === 'p-validity') save({ validity: e.target.value });
     if (e.target.id === 'p-xnote') save({ experimentNote: e.target.value.trim() });
+    const sn = e.target.dataset?.stageNote;
+    if (sn) save({ stageNotes: { ...(post.stageNotes ?? {}), [sn]: e.target.value.trim() } });
     if (e.target.id === 'p-followers') {
       const raw = e.target.value.replace(/[,\s]/g, '');
       if (raw === '') return save({ followers: null });

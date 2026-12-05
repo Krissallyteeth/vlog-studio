@@ -12,7 +12,9 @@ import { extractMetrics, mergeResults } from '../../xhs/ocr-parse.js';
 import { metricLines, noteExtras } from '../../xhs/ocr-note.js';
 import { noteMetaHtml } from './note-meta.js';
 import { ordered } from '../../xhs/stats.js';
-import { listPosts, normalizeAd, normalizePost, savePosts } from '../../xhs/store.js';
+import { getSettings, listPosts, normalizeAd, normalizePost, savePosts } from '../../xhs/store.js';
+import { coverItems } from '../../xhs/stage-notes.js';
+import { coverPickerHtml, noteAdviceHtml } from './stage-notes.js';
 import { adInWindow } from '../../xhs/ad-report.js';
 import { xhsPage } from './shell.js';
 
@@ -22,11 +24,12 @@ import { xhsPage } from './shell.js';
  */
 
 const KEEP_KEY = 'xhs-ocr-keep';
+const SHOTS_OPEN_KEY = 'xhs-ocr-shots-open';
 const SHOT_MAX_SIDE = 1600; // enough to read the numbers again later
 const SHOT_QUALITY = 0.8;
 
 export async function renderOcr([postId, stageParam], { isCurrent }) {
-  const [posts, shots] = await Promise.all([listPosts(), getAll('shots')]);
+  const [posts, shots, settings] = await Promise.all([listPosts(), getAll('shots'), getSettings()]);
   if (!isCurrent()) return null;
   const list = ordered(posts).reverse();
   let keep = (() => {
@@ -46,6 +49,13 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   if (post() && Object.values(post().d1).some((v) => v != null)) state.stage = 'd2';
   // Asked for a stage (post detail: "upload D+1 again").
   if (post() && (stageParam === 'd1' || stageParam === 'd2')) state.stage = stageParam;
+  // The cover choices and the "특이사항" of each stage, written with the numbers on save.
+  const loadNotes = () => {
+    const p = post();
+    state.exp = { ...(p?.experiments ?? {}) };
+    state.notes = { ...(p?.stageNotes ?? {}) };
+  };
+  loadNotes();
   const usedBytes = shots.reduce((s, x) => s + (x.blob?.size ?? 0), 0);
 
   const root = xhsPage({
@@ -64,6 +74,14 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
             <div class="segmented segmented-2" role="radiogroup"><button type="button" class="seg" data-stage="d1">D+1</button><button type="button" class="seg" data-stage="d2">D+2</button></div></div>
         </div>
         <div id="ocr-adask"></div>
+        <div class="mt-3 rounded-[12px] border border-line p-3">
+          <p class="text-[14px] font-semibold">${esc(t('sn.coverTitle'))}</p>
+          <p class="mt-0.5 text-[12px] text-muted">${esc(t('sn.coverHelp'))}</p>
+          <div class="mt-2" id="ocr-cover"></div>
+          <label class="field mt-3"><span class="field-label" id="ocr-note-label"></span><textarea class="input min-h-[72px]" id="ocr-note" rows="2" maxlength="1000" placeholder="${esc(t('sn.notePh'))}"></textarea></label>
+          <p class="mt-1 text-[12px] text-muted">${esc(t('sn.noteHelp'))}</p>
+          <div id="ocr-note-advice"></div>
+        </div>
         <div id="ocr-new" class="mt-3 hidden grid gap-3 sm:grid-cols-3">
           <label class="field"><span class="field-label">배포내용</span><input class="input" id="ocr-new-title" /></label>
           <label class="field"><span class="field-label">배포일자</span><input class="input" type="date" id="ocr-new-date" value="${yesterday}" /></label>
@@ -92,9 +110,25 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     const p = post();
     $('#ocr-adask', root).innerHTML = state.stage === 'd2' && p ? adAskHtml(p) : '';
   };
+  // The post as it would be saved: current choices, note and recognised numbers.
+  const preview = () => {
+    const p = post() ?? normalizePost({ title: $('#ocr-new-title', root)?.value ?? '', date: $('#ocr-new-date', root)?.value ?? '', time: $('#ocr-new-time', root)?.value ?? '', validity: '미확인' });
+    const typed = state.merged ? Object.fromEntries(Object.entries(state.choice).filter(([, v]) => typeof v === 'number')) : {};
+    return { ...p, [state.stage]: { ...p[state.stage], ...typed }, experiments: { ...state.exp }, stageNotes: { ...state.notes } };
+  };
+  const drawAdvice = () => {
+    $('#ocr-note-advice', root).innerHTML = noteAdviceHtml(preview(), state.stage, posts, settings.experiments);
+  };
+  const drawNotes = () => {
+    $('#ocr-cover', root).innerHTML = coverPickerHtml(settings.experiments, state.exp);
+    $('#ocr-note-label', root).textContent = t('sn.noteLabel', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' });
+    $('#ocr-note', root).value = state.notes[state.stage] ?? '';
+    drawAdvice();
+  };
   const drawStage = () => {
     root.querySelectorAll('[data-stage]').forEach((b) => b.classList.toggle('is-active', b.dataset.stage === state.stage));
     drawAdAsk();
+    drawNotes();
   };
   const drawNew = () => $('#ocr-new', root).classList.toggle('hidden', state.postId !== 'new');
   drawStage();
@@ -169,6 +203,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     state.choice = {};
     for (const [key, m] of Object.entries(state.merged)) if (m.status === 'ok') state.choice[key] = m.value;
     drawResult();
+    drawAdvice();
   }
 
   function drawResult() {
@@ -254,9 +289,15 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       target = normalizePost({ title, date: $('#ocr-new-date', root).value, time: $('#ocr-new-time', root).value, validity: '미확인', no: Math.max(0, ...posts.map((p) => p.no ?? 0)) + 1 });
     }
     const changes = Object.entries(values).map(([k, v]) => ({ k, before: target[state.stage][k], after: v })).filter((c) => c.before !== c.after);
+    // Cover choices and the note that differ from what the post has.
+    const covers = coverItems(settings.experiments);
+    const coverChanges = covers.filter((ex) => (state.exp[ex.id] ?? '') !== (target.experiments?.[ex.id] ?? ''));
+    const noteNow = (state.notes[state.stage] ?? '').trim();
+    const noteChanged = noteNow !== (target.stageNotes?.[state.stage] ?? '').trim();
     const ok = await openSheet({
       title: t('ocr.confirmTitle', { title: target.title, stage: state.stage === 'd1' ? 'D+1' : 'D+2' }),
       body: `<div class="table-scroll max-h-[50vh]"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th class="num">${esc(t('grid.before'))}</th><th class="num">${esc(t('grid.after'))}</th></tr></thead><tbody>${changes.map((c) => `<tr><td>${esc(METRIC[c.k].zh)}</td><td class="num text-muted">${esc(fmt(c.k, c.before) || '∅')}</td><td class="num font-semibold">${esc(fmt(c.k, c.after))}</td></tr>`).join('') || `<tr><td colspan="3" class="text-muted">${esc(t('ocr.noChange'))}</td></tr>`}</tbody></table></div>
+        ${coverChanges.length || noteChanged ? `<ul class="mt-2 list-disc pl-5 text-[13px]">${coverChanges.map((ex) => `<li>${esc(t('sn.confirmCover', { name: ex.name, opt: state.exp[ex.id] || '–' }))}</li>`).join('')}${noteChanged ? `<li>${esc(noteNow ? t('sn.confirmNote', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' }) : t('sn.confirmNoteClear', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' }))}</li>` : ''}</ul>` : ''}
         ${pending.length ? `<p class="mt-2 text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('ocr.pendingLeft', { list: pending.map((k) => METRIC[k].zh).join(', ') }))}</p>` : ''}
         <p class="mt-2 text-[12px] text-muted">${esc(keep ? t('ocr.willKeep', { n: state.images.length }) : t('ocr.wontKeep'))}</p>
         <div class="mt-3 grid grid-cols-[1fr_2fr] gap-2"><button type="button" class="btn btn-secondary" data-v="">${esc(t('common.cancel'))}</button><button type="button" class="btn btn-primary" data-v="1">${esc(t('ocr.saveConfirm'))}</button></div>`,
@@ -269,6 +310,14 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     });
     if (!ok) return;
     const updated = { ...target, [state.stage]: { ...target[state.stage], ...values } };
+    // Only the cover items shown here change; other experiment choices stay as they were.
+    const exp = { ...(target.experiments ?? {}) };
+    for (const ex of covers) {
+      if (state.exp[ex.id]) exp[ex.id] = state.exp[ex.id];
+      else delete exp[ex.id];
+    }
+    updated.experiments = exp;
+    updated.stageNotes = { ...(target.stageNotes ?? {}), [state.stage]: noteNow };
     if ($('#ocr-fix-title', root)?.checked && state.extras?.title) updated.title = state.extras.title;
     // An ad before the D+2 cut, results to come: a placeholder the order screenshot replaces later.
     if (state.stage === 'd2' && (state.adAsk === 'D' || state.adAsk === 'D+1') && !adInWindow(updated, 'd2').any) {
@@ -303,10 +352,14 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     if (e.target.id === 'ocr-post') {
       state.postId = e.target.value;
       state.adAsk = undefined;
+      loadNotes();
       drawNew();
       drawAdAsk();
+      drawNotes();
       if (state.merged) drawResult();
     }
+    // A new post's time is used by the "posting time" check.
+    if (['ocr-new-date', 'ocr-new-time'].includes(e.target.id)) drawAdvice();
     if (e.target.id === 'ocr-keep') {
       keep = e.target.checked;
       try {
@@ -316,13 +369,22 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       }
     }
   });
+  let adviceTimer = 0;
   root.addEventListener('input', (e) => {
+    if (e.target.id === 'ocr-note') {
+      state.notes[state.stage] = e.target.value;
+      clearTimeout(adviceTimer);
+      adviceTimer = setTimeout(drawAdvice, 300);
+      return;
+    }
     const k = e.target.dataset?.val;
     if (!k) return;
     const v = parseInput(k, e.target.value);
     if (v === undefined) return;
     if (v === null) delete state.choice[k];
     else state.choice[k] = v;
+    clearTimeout(adviceTimer);
+    adviceTimer = setTimeout(drawAdvice, 300);
   });
   root.addEventListener('click', async (e) => {
     const ask = e.target.closest('[data-adask]');
@@ -333,6 +395,13 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
         b.setAttribute('aria-checked', String(b === ask));
       });
       return;
+    }
+    const cover = e.target.closest('[data-cover-exp]');
+    if (cover) {
+      if (cover.dataset.opt) state.exp[cover.dataset.coverExp] = cover.dataset.opt;
+      else delete state.exp[cover.dataset.coverExp];
+      $('#ocr-cover', root).innerHTML = coverPickerHtml(settings.experiments, state.exp);
+      return drawAdvice();
     }
     const st = e.target.closest('[data-stage]');
     if (st) {
@@ -347,7 +416,8 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       // Also copy what was read (the text before the image number), so it can be pasted elsewhere.
       const text = (cand.firstChild?.textContent ?? '').trim();
       if (text) copyText(text).then((ok) => toast(ok ? t('ocr.candCopied', { v: text }) : t('ocr.candUsed', { v: text })));
-      return drawResult();
+      drawResult();
+      return drawAdvice();
     }
     const rm = e.target.closest('[data-rm-img]');
     if (rm) {
@@ -377,6 +447,13 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       navigate(location.hash.slice(1), { replace: true });
     }
   });
+  $('#ocr-shots', root)?.addEventListener('toggle', (e) => {
+    try {
+      localStorage.setItem(SHOTS_OPEN_KEY, e.target.open ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  });
   const drop = $('#ocr-drop', root);
   drop.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -397,9 +474,17 @@ function savedShotsHtml(shots, posts, postId) {
   const mine = postId ? shots.filter((s) => s.postId === postId) : shots;
   if (!mine.length) return '';
   const title = (id) => posts.find((p) => p.id === id)?.title ?? '?';
-  return `<section class="card mt-4"><h2 class="text-[16px] font-semibold">${esc(t('ocr.saved.title'))}</h2>
-    <ul class="mt-2 flex flex-col gap-1.5 text-[13px]">${mine
+  const kb = mine.reduce((sum, s) => sum + (s.blob?.size ?? 0), 0) / 1024;
+  // Folded unless the user left it open last time (remembered on this device).
+  let open = false;
+  try {
+    open = localStorage.getItem(SHOTS_OPEN_KEY) === '1';
+  } catch {
+    /* ignore */
+  }
+  return `<details class="card fold mt-4" id="ocr-shots" ${open ? 'open' : ''}><summary class="fold-summary"><span class="min-w-0 flex-1"><span class="block text-[16px] font-semibold">${esc(t('ocr.saved.title'))}</span><span class="fold-preview">${esc(t('ocr.saved.summary', { n: mine.length, size: kb >= 1024 ? `${(kb / 1024).toFixed(1)}MB` : `${kb.toFixed(0)}KB` }))}</span></span>${icon('chevronDown', 'size-5 fold-chevron text-muted')}</summary>
+    <ul class="fold-body flex flex-col gap-1.5 text-[13px]">${mine
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((s) => `<li class="flex items-center gap-2"><button type="button" class="link-btn" data-shot="${esc(s.id)}">${esc(s.name || s.id)}</button><span class="text-muted">${esc(title(s.postId))} · ${s.stage === 'd2' ? 'D+2' : 'D+1'} · ${((s.blob?.size ?? 0) / 1024).toFixed(0)}KB</span><button type="button" class="link-btn text-danger ml-auto" data-del-shot="${esc(s.id)}">${esc(t('common.delete'))}</button></li>`)
-      .join('')}</ul></section>`;
+      .join('')}</ul></details>`;
 }
