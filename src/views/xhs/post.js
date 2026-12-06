@@ -15,7 +15,8 @@ import { adTimeline } from '../../xhs/ad-advice.js';
 import { adComment } from '../../xhs/ad-comment.js';
 import { adInWindow } from '../../xhs/ad-report.js';
 import { adFlowHtml } from './ad-flow.js';
-import { emph, insightList } from './insight-text.js';
+import { emph, formatLabel, insightList } from './insight-text.js';
+import { formatCompare } from '../../xhs/format-insights.js';
 import { noteMetaHtml } from './note-meta.js';
 import { bindFunnel, funnelHtml } from './funnel.js';
 import { adSimHtml, bindAdSim } from './ad-sim.js';
@@ -155,6 +156,15 @@ export async function renderPost([id], { isCurrent, keepY }) {
     };
     return `<div class="mt-2"><p class="text-[12px] font-semibold">${esc(t('adc.title'))}</p><ul class="mt-1 flex flex-col gap-1">${items.map((x) => `<li class="rounded-[8px] px-2 py-1 leading-relaxed ${TONE[x.tone]}">${emph(text(x))}${x.ref ? ` <span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : ''}</li>`).join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('adc.note'))}</p></div>`;
   };
+  // This post's format against other posts with the same / another choice (cover → click rate, video → views).
+  const formatCompareHtml = () => {
+    const rows = formatCompare(post, posts);
+    if (!rows.length) return '';
+    const v = (m, x) => (x == null ? '–' : fmt(m, x));
+    return `<ul class="mt-2 flex flex-col gap-1 text-[12px]">${rows
+      .map((r) => `<li class="rounded-[8px] bg-surface-2 px-2 py-1">${emph(r.same.n >= 2 || r.other.n >= 2 ? t('fmt.cmp', { dim: t(`fmt.${r.dim}`), level: formatLabel(r.dim, r.level), m: METRIC[r.metric].zh, mine: v(r.metric, r.value), same: v(r.metric, r.same.med), sn: r.same.n, other: v(r.metric, r.other.med), on: r.other.n }) : t('fmt.cmpFew', { dim: t(`fmt.${r.dim}`), level: formatLabel(r.dim, r.level) }))}</li>`)
+      .join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('fmt.cmpNote'))}</p>`;
+  };
   const adsHtml = () => `
     ${post.ads.length ? `<ul class="flex flex-col gap-2">${post.ads.map((a, i) => `<li class="rounded-[12px] bg-surface-2 p-3 text-[13px]">
       <div class="flex items-start justify-between gap-2"><div><b>${esc(a.stage || '–')}</b>${a.pending ? ` <span class="badge cf-mid" title="${esc(t('ads.pendingHelp'))}">${esc(t('ads.pending'))}</span>` : ''} · ${esc(a.executed ? t('ads.executed') : t('ads.notExecuted'))} · ${esc(yuan(a.spend) || '–')}${a.credit ? ` + ${esc(t('ads.credit'))} ${esc(yuan(a.credit))}` : ''}${a.needsReview ? ` <span class="badge cf-mid">${esc(t('ads.review'))}</span>` : ''}</div>
@@ -190,6 +200,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
           <div class="field"><span class="field-label">推广判断</span><p>${esc([post.adDecisionD1, post.adAux, post.adDecisionD2].filter(Boolean).join(' / ') || '–')}</p></div>
         </div>
         ${formatPickHtml(post, 'post-pick')}
+        ${formatCompareHtml()}
         <div class="mt-3"><p class="field-label">${esc(t('tt.subTypes'))} <span class="font-normal text-muted">${esc(t('tt.subTypesHelp'))}</span></p>
           <div class="mt-1 flex flex-wrap gap-1.5">${settings.contentTypes.filter((x) => x !== post.contentType && !SPONSOR_TYPES.includes(x)).map((x) => `<button type="button" class="pill ${post.subTypes.includes(x) ? 'cf-good' : 'pill-muted'}" aria-pressed="${post.subTypes.includes(x)}" data-subtype="${esc(x)}">${esc(x)}</button>`).join('')}</div>
           <label class="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" id="p-sponsored" ${post.sponsored ? 'checked' : ''} /> <b>${esc(t('tt.sponsored'))}</b> <span class="text-muted">${esc(t('tt.sponsoredHelp'))}</span></label>

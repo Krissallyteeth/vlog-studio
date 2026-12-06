@@ -593,3 +593,15 @@
   `src/i18n/{ko,en,zh}.js`, `tests/post-format.test.js`(3개).
 - 검증: Vitest 322개, 폰 폭에서 버튼 동작·게시물 저장·새로고침 유지 확인. 이 작업 환경은 새 컨테이너라 `private-data`의 실제 캡처가 없어
   D+1 OCR 저장 전체 흐름은 다시 돌리지 못함(같은 저장 경로를 쓰는 기존 필드와 동일하게 연결).
+
+### [Claude] 2026-12-06 — 형식 일괄 입력(데이터 표) + 인사이트 반영
+- 사용자 요청: 지난 글의 형식을 모두 입력하고, 인사이트에도 반영.
+- 데이터 → ①XHS배포기록 표에 "영상·표지·표지 구성" 열(목록에서 선택, kind `fmt`: 화면은 언어별 낱말, 저장은 코드). 붙여 넣기는 세로/가로/竖屏/横屏/portrait,
+  1장·2분할·2宫格·单图 등도 인식. 세로가 아닌 표지의 구성은 흐리게 표시하고 저장 시 지움. 표의 목록 선택 비교를 표시 문구 기준으로 바꿈(기존 열 동작 동일).
+- `src/xhs/format-insights.js`: 표지(방향·구성)는 표지 클릭률, 영상 방향은 D+1 조회로 비교(유효 글, 빈칸 제외, 양쪽 2편부터, 3편 미만 참고, 10% 이상이면 "높음").
+  운영 브리핑에 `fmt.diff`/`fmt.same`, 형식 미기록이 많으면 `fmt.missing` 안내. 게시물 상세 형식 버튼 아래에 "이 글 vs 같은 선택 vs 다른 선택" 줄.
+  표현은 관찰(함께 나타난 차이, 형식만의 효과 단정 안 함).
+- 번역 추가 시 마지막 줄 쉼표를 자동으로 붙이도록 처리(앞 작업의 쉼표 누락 재발 방지).
+- 주요 파일: `src/views/xhs/post-columns.js`, `src/views/xhs/grid.js`, `src/xhs/format-insights.js`, `src/xhs/insights.js`, `src/views/xhs/insight-text.js`, `src/views/xhs/post.js`,
+  `src/i18n/{ko,en,zh}.js`, `tests/post-format.test.js`(3개 추가).
+- 검증: Vitest 325개, PC에서 표 열 선택·저장, 대시보드 브리핑 문장, 게시물 비교 줄 확인(가상 게시물).

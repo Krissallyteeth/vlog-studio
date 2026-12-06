@@ -2136,4 +2136,11 @@ export default {
   "lr.f.videoOrient": "视频方向",
   "lr.f.coverOrient": "封面方向",
   "lr.f.coverGrid": "封面拼图",
+  "ops.fmt.diff": "{dim}：「{best}」笔记的{m}中位数 {bv}（{bn} 篇），比「{worst}」{wv}（{wn} 篇）高 {pct}%。这是同时出现的差异，不能断定是形式本身的效果。下一篇可以试试「{best}」。",
+  "ops.fmt.same": "{dim}：「{best}」{bv}（{bn} 篇）与「{worst}」{wv}（{wn} 篇）的{m}差距很小（{pct}%）。这个形式似乎不太影响结果。",
+  "ops.fmt.missing": "{total} 篇有效笔记中有 {n} 篇未记录视频/封面形式。在数据 → ①发布记录表的“视频·封面·封面拼图”列一次填好，即可开始按形式比较。",
+  "fmt.cmp": "{dim} {level}：本篇{m} {mine} · 同选择笔记中位数 {same}（{sn} 篇） · 其他选择 {other}（{on} 篇）",
+  "fmt.cmpFew": "{dim} {level}：可比较的其他笔记还不够（需要 2 篇以上记录了形式）。",
+  "fmt.cmpNote": "封面按封面点击率、视频按 D+1 观看比较（有效笔记、无推广的 D+1）。这是同时出现的差异。",
+  "fmt.gridNeedsPortrait": "封面拼图只在竖屏封面时保存。",
 };

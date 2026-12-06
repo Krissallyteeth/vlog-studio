@@ -2136,4 +2136,11 @@ export default {
   "lr.f.videoOrient": "영상 방향",
   "lr.f.coverOrient": "표지 방향",
   "lr.f.coverGrid": "표지 구성",
+  "ops.fmt.diff": "{dim}: \"{best}\" 글의 {m} 중앙값 {bv}({bn}편)이 \"{worst}\" {wv}({wn}편)보다 {pct}% 높아요. 함께 나타난 차이라 형식만의 효과라고 단정할 수는 없어요. 다음 글에서 \"{best}\"를 시험해 보세요.",
+  "ops.fmt.same": "{dim}: \"{best}\" {bv}({bn}편)와 \"{worst}\" {wv}({wn}편)의 {m} 차이가 작아요({pct}%). 이 형식은 결과를 크게 가르지 않는 것으로 보여요.",
+  "ops.fmt.missing": "유효 글 {total}편 중 {n}편은 영상·표지 형식이 비어 있어요. 데이터 → ①XHS배포기록 표의 \"영상·표지·표지 구성\" 열에서 한 번에 채우면 형식별 비교가 시작돼요.",
+  "fmt.cmp": "{dim} {level}: 이 글 {m} {mine} · 같은 선택 글 중앙값 {same}({sn}편) · 다른 선택 글 {other}({on}편)",
+  "fmt.cmpFew": "{dim} {level}: 비교할 다른 글이 아직 부족해요(형식이 기록된 글이 2편 이상 필요).",
+  "fmt.cmpNote": "표지는 표지 클릭률, 영상은 D+1 조회로 비교해요(유효 글, 광고 없는 D+1). 함께 나타난 차이예요.",
+  "fmt.gridNeedsPortrait": "표지 구성은 세로 표지일 때만 저장돼요.",
 };

@@ -12,6 +12,10 @@ import { postAdSummary } from '../../xhs/ad-report.js';
  */
 
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
+const FORMAT = { videoOrient: ['portrait', 'landscape'], coverOrient: ['portrait', 'landscape'], coverGrid: [1, 2, 3, 4] };
+const fmtLabel = (id, code) => (id === 'coverGrid' ? t(`fmt.g.${code}`) : t(`fmt.o.${code}`));
+// Words a pasted cell may use for a format value, in any of the three languages.
+const FORMAT_WORDS = { portrait: /^(portrait|vertical|세로|竖屏?|竖)$/i, landscape: /^(landscape|horizontal|가로|横屏?|横)$/i };
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 export function postColumns({ contentTypes, extraKeys = [] }) {
@@ -25,6 +29,8 @@ export function postColumns({ contentTypes, extraKeys = [] }) {
     base('contentType', t('xg.type'), t('xg.appOnly'), { editable: true, width: 120, kind: 'text', options: contentTypes }),
     { id: 'adDecisionD1', label: '推广判断', sub: t('xg.adD'), group: 'D', editable: true, width: 96, excel: 'G', kind: 'text' },
   ];
+  // Format (app only): video / cover orientation and the cover layout, picked from a list.
+  for (const [id, codes] of Object.entries(FORMAT)) cols.push(base(id, t(`fmt.${id}`), t('xg.appOnly'), { editable: true, width: 92, kind: 'fmt', codes, options: codes.map((c) => fmtLabel(id, c)) }));
   for (const stage of ['d1', 'd2']) {
     const group = stage === 'd1' ? 'D+1' : 'D+2';
     const groupCls = stage === 'd1' ? 'grid-d1' : 'grid-d2';
@@ -105,12 +111,24 @@ export function parseCell(col, text) {
     const m = /^(\d{1,2}):(\d{2})/.exec(s);
     return m && Number(m[1]) < 24 ? { ok: true, value: `${m[1].padStart(2, '0')}:${m[2]}` } : { ok: false };
   }
+  if (col.kind === 'fmt') {
+    if (s === '') return { ok: true, value: col.id === 'coverGrid' ? null : '' };
+    const i = col.options.indexOf(s);
+    if (i >= 0) return { ok: true, value: col.codes[i] };
+    if (col.id === 'coverGrid') {
+      const n = Number((/^(\d)/.exec(s) ?? [])[1] ?? (/^(单图|single|1장)$/i.test(s) ? 1 : NaN));
+      return col.codes.includes(n) ? { ok: true, value: n } : { ok: false };
+    }
+    const code = Object.keys(FORMAT_WORDS).find((c) => FORMAT_WORDS[c].test(s));
+    return code ? { ok: true, value: code } : { ok: false };
+  }
   if (col.options && s && !col.options.includes(s)) return col.id === 'contentType' ? { ok: true, value: s } : { ok: false };
   return { ok: true, value: s };
 }
 
 export function editTextOf(col, v) {
   if (col.kind === 'metric') return toEditText(col.metric, v);
+  if (col.kind === 'fmt') return v == null || v === '' ? '' : fmtLabel(col.id, v);
   return v == null ? '' : String(v);
 }
 
@@ -138,6 +156,11 @@ export function renderPostCell(post, col, v, ctx) {
   }
   if (col.kind === 'ad') return { text: isNum(v) ? yuan(v) : '', html: isNum(v) ? `<a class="link-btn" href="#/c/${encodeURIComponent(post.id)}">${esc(yuan(v))}</a>` : '' };
   if (col.id === 'validity') return { text: v, cls: v === '유효' ? 'cf-good' : v ? 'cf-mid' : '' };
+  if (col.kind === 'fmt') {
+    // A layout only belongs to a portrait cover: shown faded (and not saved) otherwise.
+    const off = col.id === 'coverGrid' && v != null && post.coverOrient !== 'portrait';
+    return { text: editTextOf(col, v), cls: off ? 'text-muted' : '', title: off ? t('fmt.gridNeedsPortrait') : '' };
+  }
   if (col.id === 'adAux' || col.id === 'adDecisionD2') return { text: v, cls: /진행/.test(v) ? 'cf-mid' : '' };
   if (col.kind === 'int') return { text: isNum(v) ? v.toLocaleString('en-US') : '' };
   return { text: v ?? '' };

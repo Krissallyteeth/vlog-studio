@@ -3,6 +3,10 @@ import { fmt, yuan } from '../../xhs/format.js';
 import { esc } from '../../ui/dom.js';
 import { editingPlan } from '../../xhs/feedback.js';
 import { editingPlanHtml } from './feedback.js';
+import { METRIC } from '../../xhs/metrics.js';
+
+/** A format value in words (세로 / 3분할 …). */
+export const formatLabel = (dim, level) => (dim === 'coverGrid' ? t(`fmt.g.${level}`) : t(`fmt.o.${level}`));
 
 /*
  * Wording for the insight items of src/xhs/insights.js: numbers are formatted by what they are
@@ -20,6 +24,13 @@ export function insightText(prefix, item) {
     for (const k of MONEY) if (typeof v[k] === 'number') v[k] = yuan(v[k]);
   }
   for (const k of ['win', 'lose']) if (LABEL[v[k]]) v[k] = t(LABEL[v[k]]);
+  // Video / cover format: the choice in words, the metric's own format and name.
+  if (/^fmt\.(diff|same)$/.test(item.key) && item.dim) {
+    for (const k of ['best', 'worst']) v[k] = formatLabel(item.dim, v[k]);
+    for (const k of ['bv', 'wv']) if (typeof v[k] === 'number') v[k] = fmt(item.metric, v[k]);
+    v.dim = t(`fmt.${item.dim}`);
+    v.m = METRIC[item.metric]?.zh ?? item.metric;
+  }
   let text = t(`${prefix}.${item.key}`, v);
   if (typeof item.vars.gain === 'number' && item.vars.gain > 0) text += ` ${t('pf.gain', { gain: item.vars.gain })}`;
   return text;

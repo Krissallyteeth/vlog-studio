@@ -2136,4 +2136,11 @@ export default {
   "lr.f.videoOrient": "Video orientation",
   "lr.f.coverOrient": "Cover orientation",
   "lr.f.coverGrid": "Cover layout",
+  "ops.fmt.diff": "{dim}: posts with \"{best}\" have a median {m} of {bv} ({bn}), {pct}% above \"{worst}\" {wv} ({wn}). A difference seen together, not proof the format caused it. Try \"{best}\" on the next post.",
+  "ops.fmt.same": "{dim}: \"{best}\" {bv} ({bn}) and \"{worst}\" {wv} ({wn}) differ little in {m} ({pct}%). This format does not seem to split the results much.",
+  "ops.fmt.missing": "{n} of {total} valid posts have no video/cover format. Fill the \"Video / Cover / Cover layout\" columns in Data → ① posts table to start comparing formats.",
+  "fmt.cmp": "{dim} {level}: this post {m} {mine} · same choice median {same} ({sn}) · other choices {other} ({on})",
+  "fmt.cmpFew": "{dim} {level}: not enough other posts to compare yet (2+ with a recorded format).",
+  "fmt.cmpNote": "Cover is compared on cover click rate, video on D+1 views (valid posts, D+1 without ads). Differences seen together.",
+  "fmt.gridNeedsPortrait": "The cover layout is kept only for a vertical cover.",
 };
