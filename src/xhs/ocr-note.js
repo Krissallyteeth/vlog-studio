@@ -24,7 +24,10 @@ export const isCommentScreen = (lines) => {
 /** The profile / creator-center screen ("12关注 2025粉丝 3456获赞与收藏"): only its follower count is used. */
 export const isProfileScreen = (lines) => {
   const all = lines.map(lineText).join('');
-  return /获赞与收藏|获赞和收藏/.test(all) || (/粉丝数|总粉丝/.test(all) && !/笔记分析|数据概览/.test(all));
+  // Anything of the note analysis screens (a tab name can be misread, so several markers) means
+  // it is not a profile, and its metrics are read as usual.
+  if (/笔记分析|数据概览|内容分析|流量分析|观众分析|曝光|观看数|封面点击率|完播率|退出率|互动率|平均观看/.test(all)) return false;
+  return /获赞与收藏|获赞和收藏/.test(all) || /粉丝数|总粉丝/.test(all);
 };
 
 /**

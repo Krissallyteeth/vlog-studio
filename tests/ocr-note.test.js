@@ -38,5 +38,9 @@ describe('total followers', () => {
     expect(followerCount([center])).toBe(21000);
     const analysis = [L(300, ['数据概览', 60, 250]), L(600, ['曝光数', 230, 340]), L(650, ['2428', 230, 340]), L(700, ['粉丝占6.5%', 230, 400]), L(900, ['涨粉', 230, 300], ['3', 400, 420])];
     expect(followerCount([analysis])).toBe(null);
+    // A note screen whose tab name was misread ("数据概监") and that shows a 粉丝数 label still has its metrics read.
+    const misread = [L(300, ['数据', 60, 140], ['概监', 150, 250]), L(600, ['观看数', 230, 340], ['新增粉丝数', 600, 760]), L(650, ['283', 230, 300], ['3', 600, 620])];
+    expect(followerCount([misread])).toBe(null);
+    expect(metricLines(misread).length).toBe(misread.length);
   });
 });
