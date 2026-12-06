@@ -13,7 +13,7 @@ import { metricLines, noteExtras } from '../../xhs/ocr-note.js';
 import { noteMetaHtml } from './note-meta.js';
 import { ordered } from '../../xhs/stats.js';
 import { getSettings, listPosts, normalizeAd, normalizePost, savePosts } from '../../xhs/store.js';
-import { expPickerHtml, noteAdviceHtml, postInfoHtml } from './stage-notes.js';
+import { expPickerHtml, noteAdviceHtml, pickFormat, postInfoHtml } from './stage-notes.js';
 import { listProjects } from '../../data/repo.js';
 import { VALIDITY } from '../../xhs/metrics.js';
 import { SPONSOR_TYPES } from '../../xhs/type-table.js';
@@ -54,7 +54,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   if (post() && (stageParam === 'd1' || stageParam === 'd2')) state.stage = stageParam;
   // The post fields otherwise picked on the post detail, the experiment choices and the
   // "특이사항" of each stage: all written with the numbers on save.
-  const INFO_KEYS = ['contentType', 'validity', 'shootRegion', 'projectId', 'subTypes', 'sponsored', 'experimentNote'];
+  const INFO_KEYS = ['contentType', 'validity', 'shootRegion', 'projectId', 'subTypes', 'sponsored', 'experimentNote', 'videoOrient', 'coverOrient', 'coverGrid'];
   const loadNotes = () => {
     const p = post() ?? normalizePost({ validity: '미확인' });
     state.exp = { ...(p.experiments ?? {}) };
@@ -323,7 +323,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     const infoChanges = INFO_KEYS.filter((k) => !same(info[k], target[k]));
     const infoLine = (k) => {
       const v = info[k];
-      const shown = k === 'sponsored' ? t(v ? 'sn.yes' : 'sn.no') : k === 'subTypes' ? v.join(', ') || '–' : k === 'shootRegion' ? t(`oi.region.${v || 'unset'}`) : k === 'projectId' ? projects.find((pr) => pr.id === v)?.name ?? '–' : k === 'experimentNote' ? (v ? t('sn.saved') : t('sn.cleared')) : v || '–';
+      const shown = k === 'videoOrient' || k === 'coverOrient' ? (v ? t(`fmt.o.${v}`) : '–') : k === 'coverGrid' ? (v ? t(`fmt.g.${v}`) : '–') : k === 'sponsored' ? t(v ? 'sn.yes' : 'sn.no') : k === 'subTypes' ? v.join(', ') || '–' : k === 'shootRegion' ? t(`oi.region.${v || 'unset'}`) : k === 'projectId' ? projects.find((pr) => pr.id === v)?.name ?? '–' : k === 'experimentNote' ? (v ? t('sn.saved') : t('sn.cleared')) : v || '–';
       return `<li>${esc(t(`sn.f.${k}`))}: ${esc(shown)}</li>`;
     };
     const noteNow = (state.notes[state.stage] ?? '').trim();
@@ -453,6 +453,12 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       else delete state.exp[cover.dataset.coverExp];
       drawExp();
       return drawAdvice();
+    }
+    const pick = e.target.closest('[data-info-pick]');
+    if (pick) {
+      state.info = pickFormat(state.info, pick.dataset.infoPick, pick.dataset.v);
+      drawInfo();
+      return;
     }
     const sub = e.target.closest('[data-info-sub]')?.dataset.infoSub;
     if (sub) {

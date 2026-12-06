@@ -129,6 +129,16 @@ export function normalizeAdQuote(raw) {
   };
 }
 
+export const ORIENTS = ['portrait', 'landscape'];
+export const COVER_GRIDS = [1, 2, 3, 4];
+/** { videoOrient, coverOrient, coverGrid }: a cover layout only for a portrait cover. */
+export function postFormat(raw = {}) {
+  const videoOrient = ORIENTS.includes(raw.videoOrient) ? raw.videoOrient : '';
+  const coverOrient = ORIENTS.includes(raw.coverOrient) ? raw.coverOrient : '';
+  const grid = Number(raw.coverGrid);
+  return { videoOrient, coverOrient, coverGrid: coverOrient === 'portrait' && COVER_GRIDS.includes(grid) ? grid : null };
+}
+
 export function normalizePost(raw = {}, now = Date.now()) {
   return {
     id: raw.id || uid(),
@@ -143,6 +153,9 @@ export function normalizePost(raw = {}, now = Date.now()) {
     // A sponsored post (brand collaboration): a flag, not a content type.
     sponsored: raw.sponsored === true,
     shootRegion: ['cn', 'kr', 'other'].includes(raw.shootRegion) ? raw.shootRegion : '',
+    // Format: video and cover orientation (竖屏 portrait / 横屏 landscape), and how a portrait cover
+    // is laid out (1 picture, 2/3/4宫格). Blank = not recorded.
+    ...postFormat(raw),
     projectId: str(raw.projectId),
     validity: VALIDITY.includes(raw.validity) ? raw.validity : '미확인',
     d1: normStage(raw.d1),

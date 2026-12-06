@@ -49,6 +49,30 @@ export function expPickerHtml(experiments, chosen = {}, { coverOnly = false } = 
  * The post fields otherwise picked on the post detail (type, validity, region, plan, sub-tags,
  * sponsored), for the D+1 upload. `info` holds the current choices.
  */
+/**
+ * Video / cover format pickers (竖屏·横屏, cover 1 picture or 2/3/4宫格). `attr`: the data attribute
+ * the buttons carry (data-<attr>="field" data-v="value"); a pressed button pressed again clears it.
+ */
+export function formatPickHtml(info, attr = 'info-pick') {
+  const group = (field, values, label) => `<div class="flex flex-wrap items-center gap-1.5"><span class="min-w-[5.5rem] text-[13px] font-medium">${esc(t(`fmt.${field}`))}</span>${values
+    .map((v) => `<button type="button" class="pill ${String(info[field] ?? '') === String(v) ? 'cf-good' : 'pill-muted'}" aria-pressed="${String(info[field] ?? '') === String(v)}" data-${attr}="${field}" data-v="${v}">${esc(label(v))}</button>`)
+    .join('')}</div>`;
+  return `<div class="mt-3"><p class="field-label">${esc(t('fmt.title'))} <span class="font-normal text-muted">${esc(t('fmt.help'))}</span></p>
+    <div class="mt-1 flex flex-col gap-1.5">
+      ${group('videoOrient', ['portrait', 'landscape'], (v) => t(`fmt.o.${v}`))}
+      ${group('coverOrient', ['portrait', 'landscape'], (v) => t(`fmt.o.${v}`))}
+      ${info.coverOrient === 'portrait' ? group('coverGrid', [1, 2, 3, 4], (v) => t(`fmt.g.${v}`)) : ''}
+    </div></div>`;
+}
+
+/** Applies a format button press to `info` (pressing the chosen value again clears it). */
+export function pickFormat(info, field, value) {
+  const v = field === 'coverGrid' ? Number(value) : value;
+  const next = { ...info, [field]: String(info[field] ?? '') === String(v) ? (field === 'coverGrid' ? null : '') : v };
+  if (field === 'coverOrient' && next.coverOrient !== 'portrait') next.coverGrid = null;
+  return next;
+}
+
 export function postInfoHtml(info, { types, subTypeChoices, projects, validity, regionOptions }) {
   return `<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <label class="field"><span class="field-label">${esc(t('xg.type'))}</span><select class="input" data-info="contentType"><option value="">${esc(t('data.noType'))}</option>${types.map((x) => `<option ${x === info.contentType ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
@@ -58,5 +82,6 @@ export function postInfoHtml(info, { types, subTypeChoices, projects, validity, 
     </div>
     <p class="field-label mt-3">${esc(t('tt.subTypes'))} <span class="font-normal text-muted">${esc(t('tt.subTypesHelp'))}</span></p>
     <div class="mt-1 flex flex-wrap gap-1.5">${subTypeChoices.filter((x) => x !== info.contentType).map((x) => `<button type="button" class="pill ${info.subTypes.includes(x) ? 'cf-good' : 'pill-muted'}" aria-pressed="${info.subTypes.includes(x)}" data-info-sub="${esc(x)}">${esc(x)}</button>`).join('') || '<span class="text-[12px] text-muted">–</span>'}</div>
-    <label class="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" data-info="sponsored" ${info.sponsored ? 'checked' : ''} /> <b>${esc(t('tt.sponsored'))}</b> <span class="text-muted">${esc(t('tt.sponsoredHelp'))}</span></label>`;
+    <label class="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" data-info="sponsored" ${info.sponsored ? 'checked' : ''} /> <b>${esc(t('tt.sponsored'))}</b> <span class="text-muted">${esc(t('tt.sponsoredHelp'))}</span></label>
+    ${formatPickHtml(info, 'info-pick')}`;
 }

@@ -209,6 +209,10 @@ export function learnFactors(posts, { experiments = [] } = {}) {
     { key: 'time', of: (p) => timeSlot(p.time) },
     { key: 'weekday', of: (p) => weekdayOf(p.date) },
     { key: 'sponsored', of: (p) => (p.sponsored ? 'yes' : 'no') },
+    // Format (recorded on the D+1 screenshot screen or the post): blank posts are left out.
+    { key: 'videoOrient', of: (p) => p.videoOrient || null },
+    { key: 'coverOrient', of: (p) => p.coverOrient || null },
+    { key: 'coverGrid', of: (p) => (p.coverOrient === 'portrait' && p.coverGrid ? p.coverGrid : null) },
     ...experiments.map((ex) => ({ key: `exp:${ex.id}`, name: ex.name, of: (p) => p.experiments?.[ex.id] || null })),
   ];
   const results = [];

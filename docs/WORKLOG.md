@@ -581,3 +581,15 @@
 - 주요 파일: `src/views/xhs/ad-quote.js`, `src/views/xhs/ocr.js`, `src/i18n/{ko,en,zh}.js`(3개 추가·1개 삭제, CRLF 유지).
 - 검증: Vitest 319개, 빌드·하위 경로 검사. 가상 예상치 화면 이미지를 브라우저에서 카드에 끌어다 놓아 7~31·80元으로 읽고, 새 게시물 지표와 함께 저장됨을 확인.
   붙여 넣기는 마우스 위치에 따라 지표 칸/예상치 카드로 나뉨을 확인. 콘솔 오류 없음.
+
+### [Claude] 2026-12-06 — 영상·표지 형식(세로/가로, 표지 1장·2/3/4분할) 기록과 비교
+- 사용자 요청: D+1 캡처 올릴 때 영상 横屏/竖屏, 표지 横屏/竖屏, 세로 표지면 1장/2·3·4宫格을 골라 수집.
+- 게시물 새 필드 `videoOrient`·`coverOrient`(portrait/landscape/빈칸), `coverGrid`(1~4, 세로 표지일 때만, `postFormat`). 동기화되는 게시물 데이터.
+- D+1 캡처 화면 "게시물 정보" 카드와 게시물 상세 2 · 배포 기록에 같은 버튼(`formatPickHtml`/`pickFormat`, 다시 누르면 취소, 가로로 바꾸면 구성 지움).
+  D+1 저장 확인 창에 바뀐 값 표시. "성과에 영향이 큰 요인"(learnFactors)에 영상 방향·표지 방향·표지 구성 추가(빈칸 글은 제외).
+- 번역 문구: 한국어 세로/가로·1장/2분할…, 중국어 竖屏/横屏·单图/2宫格…, 영어 Vertical/Horizontal·Single/2-panel…(CRLF 유지).
+  주의: 번역 파일 마지막 줄에 쉼표가 없는 형식이라 뒤에 추가할 때 앞줄 쉼표 확인 필요(이번에 한 번 빠져 수정).
+- 주요 파일: `src/xhs/store.js`, `src/views/xhs/stage-notes.js`, `src/views/xhs/ocr.js`, `src/views/xhs/post.js`, `src/xhs/learning.js`, `src/views/xhs/learning.js`,
+  `src/i18n/{ko,en,zh}.js`, `tests/post-format.test.js`(3개).
+- 검증: Vitest 322개, 폰 폭에서 버튼 동작·게시물 저장·새로고침 유지 확인. 이 작업 환경은 새 컨테이너라 `private-data`의 실제 캡처가 없어
+  D+1 OCR 저장 전체 흐름은 다시 돌리지 못함(같은 저장 경로를 쓰는 기존 필드와 동일하게 연결).

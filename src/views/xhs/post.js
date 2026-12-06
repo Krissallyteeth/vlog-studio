@@ -24,7 +24,7 @@ import { screenModel } from './learning.js';
 import { SPONSOR_TYPES } from '../../xhs/type-table.js';
 import { regionOptions } from './operating-insights.js';
 import { relativeNote, xhsPage } from './shell.js';
-import { noteAdviceHtml } from './stage-notes.js';
+import { formatPickHtml, noteAdviceHtml, pickFormat } from './stage-notes.js';
 
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
@@ -189,6 +189,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
           <label class="field"><span class="field-label">${esc(t('oi.regionField'))}</span><select class="input" id="p-region">${regionOptions(post.shootRegion)}</select></label>
           <div class="field"><span class="field-label">推广判断</span><p>${esc([post.adDecisionD1, post.adAux, post.adDecisionD2].filter(Boolean).join(' / ') || '–')}</p></div>
         </div>
+        ${formatPickHtml(post, 'post-pick')}
         <div class="mt-3"><p class="field-label">${esc(t('tt.subTypes'))} <span class="font-normal text-muted">${esc(t('tt.subTypesHelp'))}</span></p>
           <div class="mt-1 flex flex-wrap gap-1.5">${settings.contentTypes.filter((x) => x !== post.contentType && !SPONSOR_TYPES.includes(x)).map((x) => `<button type="button" class="pill ${post.subTypes.includes(x) ? 'cf-good' : 'pill-muted'}" aria-pressed="${post.subTypes.includes(x)}" data-subtype="${esc(x)}">${esc(x)}</button>`).join('')}</div>
           <label class="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" id="p-sponsored" ${post.sponsored ? 'checked' : ''} /> <b>${esc(t('tt.sponsored'))}</b> <span class="text-muted">${esc(t('tt.sponsoredHelp'))}</span></label>
@@ -277,6 +278,11 @@ export async function renderPost([id], { isCurrent, keepY }) {
       else if (idx < 0) ads.push(res);
       else ads[idx] = res;
       return save({ ads });
+    }
+    const fmtPick = e.target.closest('[data-post-pick]');
+    if (fmtPick) {
+      const next = pickFormat(post, fmtPick.dataset.postPick, fmtPick.dataset.v);
+      return save({ videoOrient: next.videoOrient, coverOrient: next.coverOrient, coverGrid: next.coverGrid });
     }
     if (e.target.closest('#p-ad-pending')) {
       // An ad ran before the D+2 cut, results to come (e.g. D+2 already uploaded before asking).

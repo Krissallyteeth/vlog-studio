@@ -64,6 +64,8 @@ function levelName(f, level) {
   if (f === 'time') return t(`lr.time.${level}`);
   if (f === 'weekday') return t('date.weekdays')[Number(level)] ?? String(level);
   if (f === 'sponsored') return t(`lr.sponsored.${level}`);
+  if (f === 'videoOrient' || f === 'coverOrient') return t(`fmt.o.${level}`);
+  if (f === 'coverGrid') return t(`fmt.g.${level}`);
   return String(level);
 }
 const pctOrNum = (o, v) => (o === 'followRate' ? `${(v * 100).toFixed(2)}%` : String(Math.round(v)));
