@@ -53,14 +53,21 @@ describe('learnFunnel', () => {
 });
 
 describe('learnEdit', () => {
-  it('counts whether the next post improved the checked step', () => {
-    const posts = [mk({}), mk({}), mk({}), mk({ ctr: 0.05 }), mk({ ctr: 0.07 }), mk({ ctr: 0.04 }), mk({ ctr: 0.09 })];
-    const baseline = { version: 1, size: 3, postIds: posts.slice(0, 3).map((p) => p.id), medians: { exposure: 1000, views: 100, ctr: 0.1, exit2s: 0.3, retain5s: 0.5, avgWatchRatio: 0.4, completion: 0.2, interactionRate: 0.08 } };
-    const m = learnEdit(posts, baseline);
-    // click flagged on 0.05 → next 0.07 (better), 0.07 → 0.04 (worse), 0.04 → 0.09 (better)
-    expect(m.steps.click).toMatchObject({ n: 3, improved: 2, verdict: 'helps' });
-    expect(m.status).toBe('active');
-    expect(learnEdit(posts, null).n).toBe(0);
+  it('learns only from linked, explicitly applied recommendations', () => {
+    const posts = [mk({ ctr: 0.09 }), mk({ ctr: 0.08 }), mk({ ctr: 0.07 })];
+    const trials = posts.map((post) => ({
+      status: 'applied', sourceId: 'earlier', sourceDate: '2026-01-01',
+      before: 0.05, metric: 'ctr', step: 'click', targetId: post.id,
+    }));
+    expect(learnEdit(posts).n).toBe(0);
+    expect(learnEdit(posts, [...trials, trials[0]]).steps.click).toMatchObject({ n: 3, improved: 3, verdict: 'helps' });
+    expect(learnEdit(posts, trials.map((r) => ({ ...r, status: 'planned' }))).n).toBe(0);
+    expect(learnEdit(posts, trials.slice(0, 2)).status).toBe('learning');
+    const baseline = { version: 1, postIds: [], medians: { exposure: 2000, ctr: 0.2 } };
+    const model = learnModel(posts, baseline, {}, { trials });
+    expect(postFunnel(posts[0], posts, baseline, 'd1', model).checks[0].step).toBe('click');
+    model.edit.locked = true;
+    expect(postFunnel(posts[0], posts, baseline, 'd1', model).checks[0].step).toBe('traffic');
   });
 });
 

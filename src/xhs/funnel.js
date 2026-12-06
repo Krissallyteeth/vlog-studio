@@ -139,8 +139,8 @@ export function postFunnel(post, posts, baseline, which = 'd1', model = null) {
   }
   if (applies(model, 'edit') && weak.length > 1) {
     const before = weak.map((s) => s.key).join();
-    const unclear = (k) => (model.edit.steps[k]?.verdict === 'unclear' ? 1 : 0);
-    weak = [...weak].sort((a, b) => unclear(a.key) - unclear(b.key));
+    const priority = (k) => ({ helps: -1, unclear: 1 }[model.edit.steps[k]?.verdict] ?? 0);
+    weak = [...weak].sort((a, b) => priority(a.key) - priority(b.key));
     learned = learned || weak.map((s) => s.key).join() !== before;
   }
   for (const s of weak.slice(0, MAX_CHECKS)) checks.push({ step: s.key, evidence: 'metric', metrics: s.metrics.filter((m) => m.state === 'weak'), ...checksFor(s, post) });

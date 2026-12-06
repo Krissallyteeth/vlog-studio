@@ -117,6 +117,18 @@ export async function renderDetail([id, tab, sub], { isCurrent, previous }) {
     }
     bindInputs(pane, ctx);
     current = { tab: def.id, sub: subId, cleanup: def.mod.render(ctx, pane, subId) ?? null };
+    if (def.id === 'plan') {
+      import('../xhs/db.js').then(async ({ listTrials }) => {
+        const trials = (await listTrials()).filter((r) => r.projectId === id && r.status !== 'skipped');
+        if (!trials.length || !pane.isConnected) return;
+        const card = document.createElement('section');
+        card.className = 'card mb-3';
+        card.innerHTML = `<h2 class="font-semibold">${esc(t('today.next'))}</h2>
+          <ul class="my-2">${trials.map((r) => `<li>${esc(t('fb.do.' + r.action))}</li>`).join('')}</ul>
+          <a class="link-btn" href="#/xhs">${esc(t('today.planLink'))}</a>`;
+        pane.prepend(card);
+      });
+    }
     autoGrowAll(pane);
     $('#d-nav', root).innerHTML = bottomNav(
       TABS.map((t) => ({ ...t, href: `${base}/${t.id}` })),

@@ -1,3 +1,7 @@
+import { listProjects } from '../../data/repo.js';
+import { listTrials } from '../../xhs/db.js';
+import { todayString } from '../../lib/dates.js';
+import { dashboardTasks } from './today.js';
 import { t } from '../../i18n/index.js';
 import { navigate, settleScroll } from '../../router.js';
 import { $, confirmDialog, esc, toast } from '../../ui/dom.js';
@@ -32,8 +36,8 @@ const CHARTS = [
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
 export async function renderDashboard({ isCurrent, keepY }) {
-  const [posts, income, baseline, settings, learning] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning()]);
-  const model = learnModel(posts, baseline, learning, { experiments: settings.experiments });
+  const [posts, income, baseline, settings, learning, projects, trials] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials()]);
+  const model = learnModel(posts, baseline, learning, { experiments: settings.experiments, trials });
   const learnLog = posts.length ? await updateLearningLog(model, learning) : learning.log;
   if (!isCurrent()) return null;
   const list = ordered(posts);
@@ -43,7 +47,8 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const rViews = recent.length ? median(recent.map((p) => stage(p).views)) : null;
   const rCtr = recent.length ? median(recent.map((p) => stage(p).ctr)) : null;
   const impViews = relDiff(rViews, baseline?.medians.views, 1);
-  const followersD1 = posts.reduce((s, p) => s + (stage(p).newFollowers ?? 0), 0);
+  const counts = posts.map((p) => stage(p).newFollowers).filter(Number.isFinite);
+  const followersD1 = counts.reduce((sum, n) => sum + n, 0);
   const withFans = list.filter((p) => typeof p.followers === 'number');
   const fanGrowth = withFans.length > 1 ? withFans.at(-1).followers - withFans[0].followers : null;
   const ads = adTotals(posts);
@@ -108,6 +113,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   };
   const kpi = (label, value, sub = '', cls = '') => `<div class="kpi ${cls}"><p class="kpi-label">${esc(label)}</p><p class="kpi-value">${esc(value)}</p>${sub ? `<p class="text-[11px] opacity-75">${esc(sub)}</p>` : ''}</div>`;
   const empty = !posts.length;
+  const tasks = dashboardTasks(list, projects, trials, baseline, model, todayString());
 
   const root = xhsPage({
     nav: 'xhs',
@@ -115,7 +121,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
     title: t('dash.title'),
     sub: t('dash.sub'),
     actions: `<a href="#/ocr" class="btn btn-secondary btn-sm">${icon('scan', 'size-4')}${esc(t('nav.ocr'))}</a><a href="#/data/posts" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('nav.data'))}</a>`,
-    body: empty
+    body: tasks.html + (empty
       ? `<div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
       : `
       <div class="kpi-grid">
@@ -124,7 +130,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
         ${kpi(t('dash.k.rViews'), rViews == null ? '–' : fmt('views', rViews), t('dash.k.recentSub'))}
         ${kpi(t('dash.k.rCtr'), rCtr == null ? '–' : fmt('ctr', rCtr), t('dash.k.recentSub'))}
         ${kpi(t('dash.k.imp'), impViews == null ? '–' : signedPct(impViews), t('dash.k.impSub', { v: baseline?.version ?? '–' }), impViews == null ? '' : impViews > 0.2 ? 'cf-good' : impViews < -0.2 ? 'cf-bad' : 'cf-mid')}
-        ${kpi(t('dash.k.followers'), `+${followersD1}`, fanGrowth == null ? '' : t('dash.k.followersSub', { n: fanGrowth >= 0 ? `+${fanGrowth}` : fanGrowth }))}
+        ${kpi(t('dash.k.followers'), counts.length ? `+${followersD1}` : '–', [t('today.recorded', { n: counts.length, total: posts.length }), fanGrowth == null ? '' : t('dash.k.followersSub', { n: fanGrowth >= 0 ? `+${fanGrowth}` : fanGrowth })].filter(Boolean).join(' · '))}
         ${kpi(t('dash.k.ads'), yuan(ads.spend) || '0元', t('dash.k.adsSub', { credit: yuan(ads.credit) || '0元', n: ads.unconfirmed }))}
         ${kpi(t('dash.k.cash'), won(cash) || won(0), t('dash.k.cashSub', { v: won(inKind) || won(0) }))}
       </div>
@@ -165,9 +171,10 @@ export async function renderDashboard({ isCurrent, keepY }) {
         </aside>
       </div>
       <section id="ad-analysis" class="mt-8"><h2 class="text-[20px] font-bold">${esc(t('adr.section'))}</h2>
-        <div class="mt-3">${analysis.html}</div></section>`,
+        <div class="mt-3">${analysis.html}</div></section>`),
   });
 
+  tasks.bind(root);
   if (!empty) {
     // D+1 or D+2 (remembered). A point is "with ads" when an ad ran before that stage's data cut;
     // for counts the natural part (ad report numbers taken out) is drawn as a second, dashed line.

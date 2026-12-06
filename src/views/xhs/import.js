@@ -155,7 +155,15 @@ export async function renderImport({ isCurrent }) {
       confirmText: t('imp.confirm'),
     });
     if (!ok) return;
-    if (toSave.length) await savePosts(toSave, { touch: false });
+    if (toSave.length) {
+      const expectedStamps = new Map(plan.matches.map((m) => [m.existing?.id ?? m.record.id, m.existing?.updatedAt]));
+      try {
+        await savePosts(toSave, { expectedStamps });
+      } catch (err) {
+        if (err.message !== 'aborted' && err.name !== 'AbortError') throw err;
+        return toast(t('today.importChanged'), { tone: 'error' });
+      }
+    }
     if (income.length) await saveIncome(income);
     // Sheet texts: the 기준 sheet is kept as a past reference, not as the current rule set.
     const docs = await getDocs();

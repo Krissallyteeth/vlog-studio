@@ -1,6 +1,6 @@
 import { t } from '../../i18n/index.js';
 import { esc, toast } from '../../ui/dom.js';
-import { getMetaValue, setMetaValue } from '../../xhs/db.js';
+import { getMetaValue, listTrials, setMetaValue } from '../../xhs/db.js';
 import { AREAS, learnModel, signature } from '../../xhs/learning.js';
 import { fmt } from '../../xhs/format.js';
 import { nowCst } from './ad-quote.js';
@@ -23,7 +23,8 @@ export async function loadLearning() {
 
 /** The model for a screen (locks applied). */
 export async function screenModel(posts, baseline) {
-  return learnModel(posts, baseline, await loadLearning());
+  const [state, trials] = await Promise.all([loadLearning(), listTrials()]);
+  return learnModel(posts, baseline, state, { trials });
 }
 
 /**

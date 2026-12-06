@@ -1,6 +1,7 @@
 import { adviceRecord } from './ad-advice.js';
 import { estimateAccuracy, followOrders } from './ad-sim.js';
-import { postFunnel, funnelValues } from './funnel.js';
+import { trialResult } from './trials.js';
+import { funnelValues } from './funnel.js';
 import { METRIC } from './metrics.js';
 import { isValid, median, ordered, relDiff, stage, validPosts } from './stats.js';
 import { titleTraits } from './search-evidence.js';
@@ -19,7 +20,7 @@ export { applies, calibrate, recentMedian } from './learn-apply.js';
  *
  *  - funnel: which funnel step goes together most with the follow rate on my account
  *            (rank correlation over valid D+1 posts) → order of the funnel checks.
- *  - edit:   after a check was suggested on a post, did the next post's same step get better?
+ *  - edit:   when a creator confirmed a change, did the linked video's D+1 metric improve?
  *            → shown next to each check; checks that rarely helped go last.
  *  - ads:    how far actual results run from the platform's estimates (actual ÷ middle of the
  *            estimate) → an adjusted estimate; recent orders count more in the simulator.
@@ -91,28 +92,26 @@ export function learnFunnel(posts) {
   return { area: 'funnel', n: rows.length, need: NEED.funnel, status: rows.length >= NEED.funnel && n >= NEED.funnel ? 'active' : 'learning', steps, order };
 }
 
-/** After each funnel check (base rules, D+1), the next valid post's same step: better or not. */
-export function learnEdit(posts, baseline) {
-  const list = ordered(posts).filter(isValid);
+/** Count only explicitly applied checks and their linked, comparable D+1 measurements. */
+export function learnEdit(posts, trials = []) {
+  const targets = new Map(posts.map((p) => [p.id, p]));
+  const seen = new Set();
   const steps = {};
-  if (baseline) {
-    list.forEach((p, i) => {
-      const f = postFunnel(p, posts, baseline, 'd1');
-      for (const c of f.checks ?? []) {
-        const key = STEP_METRIC[c.step] ?? (c.step === 'follow' ? 'followRate' : null);
-        if (!key) continue;
-        const now = funnelValues(p, 'd1')[key];
-        const next = list.slice(i + 1).find((q) => isNum(funnelValues(q, 'd1')[key]));
-        if (!isNum(now) || !next) continue;
-        const dir = METRIC[key]?.dir ?? 1;
-        const s = (steps[c.step] ??= { n: 0, improved: 0 });
-        s.n += 1;
-        if (dir * funnelValues(next, 'd1')[key] > dir * now) s.improved += 1;
-      }
-    });
+  for (const trial of trials) {
+    const result = trialResult(trial, targets.get(trial.targetId));
+    const key = JSON.stringify([trial.targetId, trial.step]);
+    if (result.status !== 'measured' || seen.has(key)) continue;
+    seen.add(key);
+    const step = (steps[trial.step] ??= { n: 0, improved: 0 });
+    step.n += 1;
+    if (result.improved) step.improved += 1;
   }
-  for (const s of Object.values(steps)) s.verdict = s.n < NEED.edit ? 'few' : s.improved / s.n >= 2 / 3 ? 'helps' : s.improved / s.n <= 1 / 3 ? 'unclear' : 'mixed';
-  const n = Object.values(steps).reduce((a, s) => a + s.n, 0);
+  for (const step of Object.values(steps)) {
+    // Two neutral prior observations keep small samples close to the default order.
+    const rate = (step.improved + 1) / (step.n + 2);
+    step.verdict = step.n < NEED.edit ? 'few' : rate >= 2 / 3 ? 'helps' : rate <= 1 / 3 ? 'unclear' : 'mixed';
+  }
+  const n = Object.values(steps).reduce((sum, step) => sum + step.n, 0);
   return { area: 'edit', n, need: NEED.edit, status: Object.values(steps).some((s) => s.n >= NEED.edit) ? 'active' : 'learning', steps };
 }
 
@@ -132,9 +131,9 @@ export function learnAds(posts) {
 }
 
 /** Everything learned, with the user's locks ({ locked: { funnel: true } }). */
-export function learnModel(posts, baseline, state = {}, { experiments = [] } = {}) {
+export function learnModel(posts, baseline, state = {}, { experiments = [], trials = [] } = {}) {
   const locked = state?.locked ?? {};
-  const m = { funnel: learnFunnel(posts), edit: learnEdit(posts, baseline), ads: learnAds(posts), advice: learnAdvice(posts, baseline), factors: learnFactors(posts, { experiments }), baseline: learnBaseline(posts, baseline), titles: learnTitles(posts), locked };
+  const m = { funnel: learnFunnel(posts), edit: learnEdit(posts, trials), ads: learnAds(posts), advice: learnAdvice(posts, baseline), factors: learnFactors(posts, { experiments }), baseline: learnBaseline(posts, baseline), titles: learnTitles(posts), locked };
   for (const a of AREAS) m[a].locked = locked[a] === true;
   return m;
 }
