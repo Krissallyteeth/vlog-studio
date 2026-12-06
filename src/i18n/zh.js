@@ -2143,4 +2143,7 @@ export default {
   "fmt.cmpFew": "{dim} {level}：可比较的其他笔记还不够（需要 2 篇以上记录了形式）。",
   "fmt.cmpNote": "封面按封面点击率、视频按 D+1 观看比较（有效笔记、无推广的 D+1）。这是同时出现的差异。",
   "fmt.gridNeedsPortrait": "封面拼图只在竖屏封面时保存。",
+  "xhs.syncError": "同步出错 · 本设备有 {n} 项改动未上传",
+  "xhs.syncWaiting": "{n} 项改动等待上传",
+  "xhs.syncOffline": "离线 · {n} 项改动联网后上传",
 };

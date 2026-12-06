@@ -67,7 +67,32 @@ async function pullRows(sinceIso) {
 }
 
 // ── One sync round ───────────────────────────────────
+// Three parts: planning projects, their photos, 小红书 data. One part failing (e.g. a photo upload)
+// no longer stops the others: each runs, and the first error is reported after all have tried.
 async function round() {
+  const errors = [];
+  const part = async (name, fn) => {
+    try {
+      await fn();
+    } catch (err) {
+      console.error(`sync ${name}:`, err);
+      errors.push({ name, err });
+    }
+  };
+  await part('projects', projectsRound);
+  await part('xhs', async () => {
+    const { xhsRound } = await import('../xhs/sync-xhs.js');
+    await xhsRound(client, user);
+  });
+  await part('media', syncMedia);
+  if (errors.length) {
+    const e = new Error(errors.map((x) => `${x.name}: ${x.err?.message ?? x.err}`).join(' · '));
+    e.parts = errors.map((x) => x.name);
+    throw e;
+  }
+}
+
+async function projectsRound() {
   const outbox = await getOutbox();
   if (outbox.length) {
     const projects = new Map((await getAllProjects()).map((p) => [p.id, p]));
@@ -95,10 +120,6 @@ async function round() {
     if (changedIds.length) remoteListeners.forEach((fn) => fn(changedIds));
   }
 
-  await syncMedia();
-  // 小红书 performance data (posts, income, settings) — same account, same round.
-  const { xhsRound } = await import('../xhs/sync-xhs.js');
-  await xhsRound(client, user);
 }
 
 // ── Photos (storage bucket "media", one folder per user) ──

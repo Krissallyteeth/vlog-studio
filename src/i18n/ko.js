@@ -2143,4 +2143,7 @@ export default {
   "fmt.cmpFew": "{dim} {level}: 비교할 다른 글이 아직 부족해요(형식이 기록된 글이 2편 이상 필요).",
   "fmt.cmpNote": "표지는 표지 클릭률, 영상은 D+1 조회로 비교해요(유효 글, 광고 없는 D+1). 함께 나타난 차이예요.",
   "fmt.gridNeedsPortrait": "표지 구성은 세로 표지일 때만 저장돼요.",
+  "xhs.syncError": "동기화 오류 · 이 기기에 올리지 못한 변경 {n}건",
+  "xhs.syncWaiting": "올릴 변경 {n}건 대기 중",
+  "xhs.syncOffline": "오프라인 · 변경 {n}건은 연결되면 올라가요",
 };

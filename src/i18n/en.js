@@ -2143,4 +2143,7 @@ export default {
   "fmt.cmpFew": "{dim} {level}: not enough other posts to compare yet (2+ with a recorded format).",
   "fmt.cmpNote": "Cover is compared on cover click rate, video on D+1 views (valid posts, D+1 without ads). Differences seen together.",
   "fmt.gridNeedsPortrait": "The cover layout is kept only for a vertical cover.",
+  "xhs.syncError": "Sync error · {n} change(s) not uploaded from this device",
+  "xhs.syncWaiting": "{n} change(s) waiting to upload",
+  "xhs.syncOffline": "Offline · {n} change(s) go up when connected",
 };
