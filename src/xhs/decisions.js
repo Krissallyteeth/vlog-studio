@@ -27,7 +27,7 @@ export function orderFacts(posts) {
     const d = stageDay(o.ad.stage);
     const date = o.dateEstimated ? (d != null && p.date ? addDays(p.date, d) : '') : o.date;
     const multi = o.multi || o.ad.noteCount > 1 || o.ad.share < 1 && num(o.ad.share);
-    const usable = !o.ad.pending && !o.ad.needsReview && !multi && o.spend > 0 && num(result);
+    const usable = o.ad.status !== 'running' && !o.ad.pending && !o.ad.needsReview && !multi && o.spend > 0 && num(result);
     return { ...o, date, multi, g, result, usable, cost: usable && result > 0 ? o.spend / result : null };
   }).sort((a, b) => (a.ad.start || a.date).localeCompare(b.ad.start || b.date));
 }
@@ -48,8 +48,17 @@ const ready = (o, date) => {
   return true;
 };
 
+// Local timestamps in order reports use China time, regardless of the device's zone.
+function inProgress(ad, now) {
+  if (ad.status === 'running') return true;
+  if (ad.status === 'done') return false;
+  const time = (s) => Date.parse(s.slice(0, 16) + '+08:00');
+  if (ad.end) return time(ad.end) > now;
+  return Boolean(ad.start && ad.hours > 0 && time(ad.start) + ad.hours * 3600000 > now);
+}
+
 // One decision for all screens. Order results are never inferred from the post's follower delta.
-export function decision(post, posts, baseline, { today = chinaDay(), settings, model, orders = orderFacts(posts) } = {}) {
+export function decision(post, posts, baseline, { now = Date.now(), today = chinaDay(now), settings, model, orders = orderFacts(posts) } = {}) {
   const limits = policy(settings);
   const mine = orders.filter((o) => onPost(o, post));
   const last = mine.at(-1);
@@ -66,9 +75,10 @@ export function decision(post, posts, baseline, { today = chinaDay(), settings, 
     const past = history(o.g, o.date).map((a) => a.cost).filter(num);
     const base = past.length >= 2 ? median(past) : null;
     const prev = mine.slice(0, i).reverse().find((a) => a.g === o.g);
-    const status = o.multi ? 'bundle' : !o.usable ? 'wait' : !o.result ? 'zeroResult' : resultKey(o.cost, base);
-    return { id:o.ad.id, goal: o.g, cost: o.cost, result: o.result, spend: o.spend, credit: o.credit, base, n: past.length, status,
-      change: prev?.cost && o.cost ? o.cost / prev.cost - 1 : null };
+    const ongoing = inProgress(o.ad, now);
+    const status = o.multi ? 'bundle' : ongoing || o.ad.pending ? 'wait' : !['follow', 'likeFav'].includes(o.g) ? 'unsupportedGoal' : !o.usable ? 'wait' : !o.result ? 'zeroResult' : resultKey(o.cost, base);
+    return { id:o.ad.id, goal: o.g, cost: ongoing ? null : o.cost, result: o.result, spend: o.spend, credit: o.credit, base, n: past.length, status,
+      change: !ongoing && prev?.cost && !inProgress(prev.ad, now) && o.cost ? o.cost / prev.cost - 1 : null };
   });
   const out = { goal, d, group, budget, performance, usual, ceiling, n: prices.length, amount: 0 };
   const done = (action, reason = action) => ({ ...out, action, reason });
@@ -79,7 +89,7 @@ export function decision(post, posts, baseline, { today = chinaDay(), settings, 
   if (group === 'check' || mine.some((o) => !o.date || o.date > today || o.ad.needsReview)) return done('check');
   if (last?.multi) return done('stop', 'bundle');
   if (last && !['follow', 'likeFav'].includes(last.g)) return done('stop', 'unsupported');
-  if (last?.ad.end && last.ad.end.slice(0,10) > today) return done('wait','ongoing');
+  if (mine.some((o) => inProgress(o.ad, now) || o.ad.end?.slice(0,10) > today)) return done('wait','ongoing');
   if (last && !last.usable) return done('wait');
   if (last && !last.result) return done('stop', 'zeroResult');
   if (last && num(ceiling) && last.cost > ceiling) return done('stop', 'expensive');
@@ -95,14 +105,21 @@ export function decision(post, posts, baseline, { today = chinaDay(), settings, 
   let amount, why;
   if (last) {
     // Match only previous renewals for the same objective, with both orders complete.
-    const firstTwo = new Map();
-    for (const o of prior) {
-      const id = o.links[0].post.id;
-      if (!firstTwo.has(id)) firstTwo.set(id, []);
-      firstTwo.get(id).push(o.cost);
+    const byPost = new Map();
+    for (const o of orders) {
+      for (const { post: owner } of o.links) {
+        if (!byPost.has(owner.id)) byPost.set(owner.id, []);
+        byPost.get(owner.id).push(o);
+      }
     }
-    const ratios = [...firstTwo.values()].filter(([a,b]) => a > 0 && b > 0).map(([a,b]) => b/a);
+    const eligible = new Set(prior);
+    const ratios = [];
+    for (const sequence of byPost.values()) {
+      const a = sequence[mine.length - 1], b = sequence[mine.length];
+      if (eligible.has(a) && eligible.has(b) && a.cost > 0 && b.cost > 0) ratios.push(b.cost / a.cost);
+    }
     const forecast = last.cost * (ratios.length >= 2 ? median(ratios) : 1);
+    out.renewal = { from: mine.length, to: mine.length + 1, n: ratios.length, forecast };
     if (forecast > Math.min(usual * 0.8, ceiling)) return done('stop', 'margin');
     amount = Math.min(last.spend, limits.normal);
     why = 'efficient';

@@ -1,3 +1,4 @@
+import { adUploadHtml, bindAdUpload } from './ad-upload.js';
 import { listDecisions } from '../../xhs/db.js';
 import { logHtml, bindRecord } from './outcomes.js';
 import { listReview, reviewHtml } from './review.js';
@@ -75,7 +76,7 @@ export async function renderContents({ isCurrent, previous, keepY }) {
           <p class="mt-1 text-[16px] font-semibold">${esc(p.title || t('xg.untitled'))}</p>
           ${listReview(p,posts,baseline,model,growthReport(p,posts),decision(p,posts,baseline,{model,settings:settings.adPolicy,orders}))}
           ${p.projectId ? `<p class="text-[12px] text-muted">${icon('idea', 'size-3.5 inline')} ${esc(projectName(p.projectId))}</p>` : ''}
-          <div class="mt-2 grid grid-cols-4 gap-1.5 text-[12px]">${cardKeys(p).map((k) => `<div class="rounded-[8px] px-2 py-1 ${cardClass(p, k)}"><p class="opacity-75">${esc(METRIC[k].zh)}</p><p class="font-semibold tabular-nums">${esc(fmt(k, stage(p)[k]) || '–')}</p></div>`).join('')}</div>
+          <div class="mt-2 grid grid-cols-4 gap-1.5 text-[12px]">${cardKeys(p).map((k) => `<div class="rounded-[8px] px-2 py-1 ${cardClass(p, k)}"><p class="opacity-75">${esc(t(k === 'interactionRate' ? 'coach.shortInteraction' : 'm.' + k))}</p><p class="font-semibold tabular-nums">${esc(fmt(k, stage(p)[k]) || '–')}</p></div>`).join('')}</div>
         </a>${nextShot(p) ? `<a class="btn btn-secondary btn-sm mt-1.5" href="#/ocr/${encodeURIComponent(p.id)}">${icon('scan', 'size-4')}${esc(t(nextShot(p) === 'd1' ? 'cont.d1Shot' : 'cont.d2Shot'))}</a>` : ''}</li>`,
           )
           .join('')}</ul><div class="mt-3">${relativeNote()}</div>`
@@ -93,7 +94,7 @@ export async function renderContents({ isCurrent, previous, keepY }) {
 }
 
 // ── 게시물 상세: 기획 → 배포 → 통계 → 광고 → 분석 ─────────
-export async function renderPost([id], { isCurrent, keepY }) {
+export async function renderPost([id], { isCurrent, keepY, previous }) {
   const [post, posts, baseline, settings, projects, income] = await Promise.all([getPost(id), listPosts(), activeBaseline(), getSettings(), listProjects(), listIncome()]);
   if (!isCurrent()) return null;
   if (!post) {
@@ -201,6 +202,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
       ${dupHtml(a, i)}
       ${orderHtml(a)}${adCommentHtml(a)}</li>`).join('')}</ul>` : `<p class="text-[14px] text-muted">${esc(t('ads.none'))}</p>`}
     <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="btn btn-secondary btn-sm" data-edit-ad="new">${icon('plus', 'size-4')}${esc(t('ads.add'))}</button>${adInWindow(post, 'd2').any ? '' : `<button type="button" class="btn btn-secondary btn-sm" id="p-ad-pending" title="${esc(t('ads.pendingHelp'))}">${icon('plus', 'size-4')}${esc(t('ads.addPending'))}</button>`}<a class="btn btn-secondary btn-sm" href="#/ocr-ad/${encodeURIComponent(post.id)}">${icon('scan', 'size-4')}${esc(t('oad.fromShots'))}</a></div>
+    ${adUploadHtml(choice)}
     ${eff.unknownStage ? `<p class="mt-2 text-[12px] cf-mid rounded-[8px] px-2 py-1">${esc(t('ads.unknownStage', { n: eff.unknownStage }))}</p>` : ''}
     ${eff.spend ? `<div class="mt-3 kpi-grid"><div class="kpi"><p class="kpi-label">${esc(t('ads.spend'))}</p><p class="kpi-value">${esc(yuan(eff.spend))}</p></div><div class="kpi"><p class="kpi-label">${esc(t('ads.betweenSpend'))}</p><p class="kpi-value">${esc(yuan(eff.betweenSpend) || '0元')}</p></div><div class="kpi"><p class="kpi-label">${esc(t('ads.viewsDelta'))}</p><p class="kpi-value">${eff.viewsDelta ?? '–'}</p></div><div class="kpi"><p class="kpi-label">${esc(t('ads.perView'))}</p><p class="kpi-value">${eff.perView == null ? '–' : yuan(eff.perView)}</p></div><div class="kpi"><p class="kpi-label">${esc(t('ads.perFollower'))}</p><p class="kpi-value">${eff.perFollower == null ? '–' : yuan(eff.perFollower)}</p></div></div>
       <p class="mt-2 text-[12px] text-muted">${esc(t('ads.effectNote'))}</p>` : ''}`;
@@ -252,7 +254,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
         <div class="mt-3 grid gap-3 sm:grid-cols-2">${['d1', 'd2'].map((w) => `<label class="field"><span class="field-label">${esc(t('sn.noteLabel', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</span><textarea class="input min-h-[64px]" data-stage-note="${w}" rows="2" maxlength="1000" placeholder="${esc(t('sn.notePh'))}">${esc(post.stageNotes?.[w] ?? '')}</textarea></label>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('sn.noteHelpPost'))}</p>
       </section>
-      <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('nf.adNote'))}</p>` : ''}${adFlowHtml(adTimeline(post, posts, baseline))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model, choice })}</section>
+      <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('nf.adNote'))}</p>` : ''}${choice.performance.length ? `<div id="ad-round-review" class="mt-3 rounded-[12px] bg-surface-2 p-3">${decisionHtml(choice, false, true)}</div>` : ''}${adFlowHtml(adTimeline(post, posts, baseline))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model, choice })}</section>
       <section class="card mt-3"><h2 class="section-step">5 · ${esc(t('post.s.analysis'))}</h2>
         ${funnelHtml(post, posts, baseline, 'd1', model)}
         ${image ? '' : insightList('pf', focus.items.filter((item) => item.key === 'profileConv'))}
@@ -267,6 +269,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
   bindRecord(root,post,choice);
   bindFunnel(root, post, posts, baseline, model);
   bindAdSim(root, posts, { post, baseline, model });
+  const takeAdFiles = bindAdUpload(root, id);
   bindQuotes(root, post);
   const save = async (patch, msg = t('common.saved')) => {
     await savePosts([{ ...post, ...patch }]);
@@ -364,7 +367,8 @@ export async function renderPost([id], { isCurrent, keepY }) {
   });
   const off = onXhsChange(() => navigate(`/c/${encodeURIComponent(id)}`, { replace: true }));
   settleScroll({ keepY });
-  return { kind: 'xhs-post', destroy: off };
+  if (previous?.savedAdPost === id) root.querySelector('#ad-round-review')?.scrollIntoView({ block: 'center' });
+  return { kind: 'xhs-post', destroy: off, takeAdFiles };
 }
 
 /** Ad record form. Resolves with the edited ad, 'delete', or null. */
