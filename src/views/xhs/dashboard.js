@@ -1,3 +1,4 @@
+import { weeklyHtml } from './review.js';
 import { listProjects } from '../../data/repo.js';
 import { listTrials } from '../../xhs/db.js';
 import { chinaDay } from '../../xhs/decisions.js';
@@ -225,7 +226,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
     title: t('dash.title'),
     sub: t('dash.sub'),
     actions: `<a href="#/ocr" class="btn btn-secondary btn-sm">${icon('scan', 'size-4')}${esc(t('nav.ocr'))}</a><a href="#/data/posts" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('nav.data'))}</a>`,
-    body: tasks.html + budgetHtml(all, settings.adPolicy) + (empty
+    body: tasks.html + (view === 'image' ? '' : weeklyHtml(posts,baseline)) + budgetHtml(all, settings.adPolicy) + (empty
       ? `<div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
       : `
       ${picker ? `<div class="mb-3 flex flex-wrap items-center gap-2" id="format-view">${picker}<p class="text-[12px] text-muted">${esc(t(`nf.viewNote.${view}`))}</p></div>` : ''}

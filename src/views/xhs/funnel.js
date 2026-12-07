@@ -1,3 +1,4 @@
+import { instruction } from './review.js';
 import { t } from '../../i18n/index.js';
 import { esc } from '../../ui/dom.js';
 import { fmt, signedPct } from '../../xhs/format.js';
@@ -45,7 +46,7 @@ function checkHtml(c, post, which, model) {
   const track = model?.edit?.steps?.[c.step];
   const trackText = track?.n ? `<p class="mt-2 text-[12px] ${track.verdict === 'unclear' ? 'text-muted' : ''}">${esc(t('fn.track', { m: track.improved, n: track.n, verdict: t(`lr.edit.v.${track.verdict}`) }))}</p>` : '';
   return `<li class="rounded-[10px] bg-surface-2 p-3"><p class="text-[13px] font-semibold">${esc(t(`fn.step.${c.step}`))} · ${esc(t(`${c.check?.startsWith('img') ? 'fn.whyImg' : 'fn.why'}.${c.step}`))}</p>
-    <p class="mt-1 text-[13px]"><b>${esc(t('fb.evidence'))}</b> ${esc(facts)}</p>${peerText}${editingPlanHtml(c)}${trackText}</li>`;
+    <p class="mt-1 text-[13px]"><b>${esc(t('fb.evidence'))}</b> ${esc(facts)}</p>${peerText}${c.metrics?.length ? `<p class="mt-2 text-[13px]">${instruction(post,c.step,c.metrics[0].key)}</p><p class="mt-1 text-[12px] text-muted">${esc(t('fb.check.'+c.check))}</p>` : editingPlanHtml(c)}${trackText}</li>`;
 }
 
 export function funnelHtml(post, posts, baseline, which = 'd1', model = null) {

@@ -29,6 +29,6 @@ function step(label, a) {
 }
 
 export function adFlowHtml(tl) {
-  return `<details class="mt-3 text-[13px]"><summary class="cursor-pointer font-semibold">${esc(t("coach.history"))}</summary>
+  return `<details class="mt-3 text-[13px]"><summary class="cursor-pointer font-semibold">${esc(t("coach.history"))}</summary><p>${esc(t('coach.historyHint'))}</p>
     <ol class="mt-2 grid gap-2">${step(t("adv.d1"),tl.d1)}${step(t("adv.d2"),tl.d2)}</ol><p class="mt-2 text-muted">${esc(t("adv.note"))}</p></details>`;
 }

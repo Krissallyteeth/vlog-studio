@@ -1,4 +1,5 @@
-import { decision } from '../../xhs/decisions.js';
+import { listReview, reviewHtml } from './review.js';
+import { decision, orderFacts } from '../../xhs/decisions.js';
 import { growthReport } from '../../xhs/growth.js';
 import { growthHtml, decisionHtml } from './decisions.js';
 import { listProjects, getProject } from '../../data/repo.js';
@@ -41,7 +42,9 @@ let contentsY = 0;
 const FROM_LIST = ['xhs-post', 'xhs-ocr'];
 
 export async function renderContents({ isCurrent, previous, keepY }) {
-  const [posts, baseline, projects] = await Promise.all([listPosts(), activeBaseline(), listProjects()]);
+  const [posts, baseline, projects, settings] = await Promise.all([listPosts(), activeBaseline(), listProjects(), getSettings()]);
+  const model = await screenModel(posts,baseline);
+  const orders = orderFacts(posts);
   if (!isCurrent()) return null;
   // Same [전체 | 영상 | 图文] switch as the dashboard (shown once a 图文 exists, choice shared).
   const view = formatView(posts);
@@ -68,6 +71,7 @@ export async function renderContents({ isCurrent, previous, keepY }) {
             (p) => `<li><a class="card block" href="#/c/${encodeURIComponent(p.id)}">
           <div class="flex items-center justify-between gap-2 text-[12px] text-muted"><span class="tabular-nums">${esc(p.date)} ${esc(p.time)} · No.${p.no ?? ''}${p.contentType ? ` · ${esc(p.contentType)}` : ''}</span><span class="flex gap-1">${isImage(p) ? `<span class="badge bg-surface-2">${esc(t('nf.image'))}</span>` : ''}<span class="badge ${p.validity === '유효' ? 'cf-good' : 'cf-mid'}">${esc(p.validity)}</span></span></div>
           <p class="mt-1 text-[16px] font-semibold">${esc(p.title || t('xg.untitled'))}</p>
+          ${listReview(p,posts,baseline,model,growthReport(p,posts),decision(p,posts,baseline,{model,settings:settings.adPolicy,orders}))}
           ${p.projectId ? `<p class="text-[12px] text-muted">${icon('idea', 'size-3.5 inline')} ${esc(projectName(p.projectId))}</p>` : ''}
           <div class="mt-2 grid grid-cols-4 gap-1.5 text-[12px]">${cardKeys(p).map((k) => `<div class="rounded-[8px] px-2 py-1 ${cardClass(p, k)}"><p class="opacity-75">${esc(METRIC[k].zh)}</p><p class="font-semibold tabular-nums">${esc(fmt(k, stage(p)[k]) || '–')}</p></div>`).join('')}</div>
         </a>${nextShot(p) ? `<a class="btn btn-secondary btn-sm mt-1.5" href="#/ocr/${encodeURIComponent(p.id)}">${icon('scan', 'size-4')}${esc(t(nextShot(p) === 'd1' ? 'cont.d1Shot' : 'cont.d2Shot'))}</a>` : ''}</li>`,
@@ -209,7 +213,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
     sub: `${post.date} ${post.time} · No.${post.no ?? ''}`,
     actions: `<button type="button" class="btn btn-secondary btn-sm" id="p-title">${icon('edit', 'size-4')}${esc(t('post.editTitle'))}</button><a href="#/data/posts/${encodeURIComponent(post.id)}" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('post.inTable'))}</a>`,
     body: `
-      <section class="card mb-3 grid gap-3" id="post-review">${growthHtml(growth)}<div class="border-t border-line pt-3">${decisionHtml(choice)}</div></section>
+      <section class="card mb-3 grid gap-3" id="post-review">${reviewHtml(post,posts,baseline,model)}<div class="border-t border-line pt-3">${decisionHtml(choice)}</div><div class="border-t border-line pt-3">${growthHtml(growth)}</div></section>
       <section class="card"><h2 class="section-step">1 · ${esc(t('post.s.plan'))}</h2>
         <label class="field mt-2"><span class="field-label">${esc(t('post.linkProject'))}</span>
           <select class="input" id="p-project"><option value="">${esc(t('post.noProject'))}</option>${projects.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === post.projectId ? 'selected' : ''}>${esc(pr.name)} · ${esc(pr.startDate)}</option>`).join('')}</select></label>

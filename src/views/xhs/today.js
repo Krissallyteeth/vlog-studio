@@ -1,3 +1,4 @@
+import { instruction, instructionText } from './review.js';
 import { t } from '../../i18n/index.js';
 import { esc, toast } from '../../ui/dom.js';
 import { addDays } from '../../lib/dates.js';
@@ -89,7 +90,7 @@ function trialHtml(trial, posts, projects, model) {
       ${selectTarget}${button('link', 'today.link')}${button('reopen', 'today.undo')}`;
   }
   return `<div data-trial-id="${esc(trial.sourceId)}" class="grid gap-2">
-    <p class="font-semibold">${text('fn.step.' + trial.step)} · ${text('fb.do.' + trial.action)}</p>
+    <p class="font-semibold">${text('fn.step.' + trial.step)} · ${trial.instruction ? instructionText(trial.instruction) : saved ? text('fb.do.' + trial.action) : instruction(posts.find((p) => p.id === trial.sourceId) ?? {},trial.step,trial.metric)}</p>
     <p class="text-muted"><a class="link-btn" href="${postUrl(trial.sourceId)}">${esc(trial.sourceTitle)}</a> · ${evidence}</p>
     ${project ? `<a class="link-btn" href="#/p/${encodeURIComponent(project.id)}/plan">${esc(project.name)}</a>` : ''}
     ${summary ? `<p>${summary}</p>` : ''}<div class="flex flex-wrap items-end gap-2">${controls}</div></div>`;

@@ -1,3 +1,4 @@
+import { natural, editKey } from './review.js';
 import { postFunnel, funnelValues, STEPS } from './funnel.js';
 import { adInWindow } from './ad-report.js';
 import { METRIC } from './metrics.js';
@@ -14,7 +15,7 @@ const fits = (format, p) => isImage(p) === (format === 'image') && (format === '
 export function nextTrial(posts, baseline, model, format = 'video') {
   const image = format === 'image';
   const source = ordered(posts).reverse().find((p) => {
-    if (!p.date || !fits(format, p) || adInWindow(p, 'd1').any) return false;
+    if (!p.date || !natural(p) || !fits(format, p) || adInWindow(p, 'd1').any) return false;
     const values = funnelValues(p);
     return STEPS.some((step) => step.metrics.some((key) => Number.isFinite(values[key])));
   });
@@ -25,7 +26,7 @@ export function nextTrial(posts, baseline, model, format = 'video') {
   const metric = check.metrics[0];
   return {
     sourceId: source.id, sourceTitle: source.title, sourceDate: source.date, sourceTime: source.time,
-    contentType: source.contentType, step: check.step, action: check.actions.at(-1), metric: metric.key,
+    contentType: source.contentType, step: check.step, action: check.actions.at(-1), instruction: editKey(source, check.step, metric.key), metric: metric.key,
     before: metric.value, reference: metric.base, version: image ? null : baseline.version,
     ...(image ? { format: 'image' } : {}),
     projectId: '', targetId: '', status: 'planned',
@@ -39,7 +40,7 @@ export function laterPost(trial, post) {
 
 export function trialResult(trial, post) {
   if (trial.status !== 'applied' || !post || post.id !== trial.targetId || !laterPost(trial, post)) return { status: 'waiting' };
-  if (!fits(trialFormat(trial), post) || adInWindow(post, 'd1').any ||
+  if (!natural(post) || !fits(trialFormat(trial), post) || adInWindow(post, 'd1').any ||
       (trial.contentType && post.contentType && trial.contentType !== post.contentType)) return { status: 'excluded' };
   const value = funnelValues(post)[trial.metric];
   if (!Number.isFinite(value) || !Number.isFinite(trial.before)) return { status: 'waiting' };
