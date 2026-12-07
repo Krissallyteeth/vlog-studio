@@ -133,7 +133,8 @@ export const ORIENTS = ['portrait', 'landscape'];
 export const COVER_GRIDS = [1, 2, 3, 4];
 /** { videoOrient, coverOrient, coverGrid }: a cover layout only for a portrait cover. */
 export function postFormat(raw = {}) {
-  const videoOrient = ORIENTS.includes(raw.videoOrient) ? raw.videoOrient : '';
+  // A 图文 note has no video: no video orientation.
+  const videoOrient = raw.format !== 'image' && ORIENTS.includes(raw.videoOrient) ? raw.videoOrient : '';
   const coverOrient = ORIENTS.includes(raw.coverOrient) ? raw.coverOrient : '';
   const grid = Number(raw.coverGrid);
   return { videoOrient, coverOrient, coverGrid: coverOrient === 'portrait' && COVER_GRIDS.includes(grid) ? grid : null };

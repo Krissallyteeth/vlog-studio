@@ -215,7 +215,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
           <label class="field"><span class="field-label">${esc(t('oi.regionField'))}</span><select class="input" id="p-region">${regionOptions(post.shootRegion)}</select></label>
           <div class="field"><span class="field-label">推广判断</span><p>${esc([post.adDecisionD1, post.adAux, post.adDecisionD2].filter(Boolean).join(' / ') || '–')}</p></div>
         </div>
-        ${formatPickHtml(post, 'post-pick')}
+        ${formatPickHtml(post, 'post-pick', { image: isImage(post) })}
         ${formatCompareHtml()}
         <div class="mt-3"><p class="field-label">${esc(t('tt.subTypes'))} <span class="font-normal text-muted">${esc(t('tt.subTypesHelp'))}</span></p>
           <div class="mt-1 flex flex-wrap gap-1.5">${settings.contentTypes.filter((x) => x !== post.contentType && !SPONSOR_TYPES.includes(x)).map((x) => `<button type="button" class="pill ${post.subTypes.includes(x) ? 'cf-good' : 'pill-muted'}" aria-pressed="${post.subTypes.includes(x)}" data-subtype="${esc(x)}">${esc(x)}</button>`).join('')}</div>

@@ -142,7 +142,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   const types = () => [...new Set([...settings.contentTypes, state.info.contentType].filter(Boolean))];
   const drawInfo = () => {
     const d1 = state.stage === 'd1';
-    $('#ocr-info', root).innerHTML = d1 ? postInfoHtml(state.info, { types: types(), subTypeChoices: settings.contentTypes.filter((x) => !SPONSOR_TYPES.includes(x)), projects, validity: VALIDITY, regionOptions }) : '';
+    $('#ocr-info', root).innerHTML = d1 ? postInfoHtml(state.info, { types: types(), subTypeChoices: settings.contentTypes.filter((x) => !SPONSOR_TYPES.includes(x)), projects, validity: VALIDITY, regionOptions, image: state.format === 'image' }) : '';
   };
   const drawExp = () => {
     $('#ocr-cover', root).innerHTML = expPickerHtml(settings.experiments, state.exp, { coverOnly: state.stage !== 'd1' });
@@ -168,6 +168,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   const drawNew = () => $('#ocr-new', root).classList.toggle('hidden', state.postId !== 'new');
   // Format switch, its note, the hint from the screenshots, and the rows a 图文 does not have.
   const drawFormat = () => {
+    if (state.stage === 'd1' && $('#ocr-info', root)) drawInfo(); // the video row comes and goes with the format
     root.querySelectorAll('[data-fmt]').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.fmt === state.format);
       b.setAttribute('aria-checked', String(b.dataset.fmt === state.format));

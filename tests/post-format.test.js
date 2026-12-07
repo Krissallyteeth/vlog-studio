@@ -11,6 +11,8 @@ describe('video and cover format', () => {
     expect(normalizePost({ videoOrient: 'portrait', coverOrient: 'portrait', coverGrid: 3 })).toMatchObject({ videoOrient: 'portrait', coverOrient: 'portrait', coverGrid: 3 });
     expect(normalizePost({ coverOrient: 'landscape', coverGrid: 3 })).toMatchObject({ coverOrient: 'landscape', coverGrid: null });
     expect(normalizePost({ videoOrient: 'square', coverGrid: 9 })).toMatchObject({ videoOrient: '', coverOrient: '', coverGrid: null });
+    // A 图文 note keeps its cover format but has no video orientation.
+    expect(normalizePost({ format: 'image', videoOrient: 'portrait', coverOrient: 'portrait', coverGrid: 2 })).toMatchObject({ videoOrient: '', coverOrient: 'portrait', coverGrid: 2 });
   });
 
   it('a button pressed again clears it; leaving portrait clears the layout', () => {
