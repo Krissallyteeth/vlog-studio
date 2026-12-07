@@ -1,7 +1,8 @@
 import { t } from '../../i18n/index.js';
 import { esc, toast } from '../../ui/dom.js';
 import { addDays } from '../../lib/dates.js';
-import { adviceAt } from '../../xhs/ad-advice.js';
+import { adviceAt, followUpAd } from '../../xhs/ad-advice.js';
+import { stageDay } from '../../xhs/store.js';
 import { fmt, yuan } from '../../xhs/format.js';
 import { RATES } from '../../xhs/funnel.js';
 import { laterPost, nextTrial, trialFormat, trialResult } from '../../xhs/trials.js';
@@ -16,9 +17,20 @@ const captureUrl = (id, stage) => '#/ocr/' + encodeURIComponent(id) + '/' + stag
 const metricName = (key) => t(key in RATES ? 'fn.m.' + key : 'm.' + key);
 const value = (k, n) => k in RATES ? fmt('ctr', n) : fmt(k, n);
 
+// A follower ad started within this many days: its "another ad?" answer is a task for today.
+const FOLLOW_UP_DAYS = 3;
+const lastAdDay = (post) => (post.ads ?? []).filter((a) => a.executed !== false).map((a) => a.start?.slice(0, 10) || (post.date ? addDays(post.date, stageDay(a.stage) ?? 1) : '')).filter(Boolean).sort().at(-1) ?? '';
+
 export function todayAds(posts, baseline, model, today) {
   const rows = [];
   for (const post of posts) {
+    // After a follower ad: run another one (how much) or not — shown while the ad is recent.
+    const last = lastAdDay(post);
+    const fu = last && addDays(last, FOLLOW_UP_DAYS) >= today ? followUpAd(post, posts, { today }) : null;
+    if (fu && ['more', 'stop', 'wait'].includes(fu.verdict) && !(post.ads ?? []).some((ad) => ad.pending && ad.executed !== false)) {
+      rows.push({ post, followUp: fu });
+      continue;
+    }
     const d = addDays(post.date, 1) === today ? 'd1' : addDays(post.date, 2) === today ? 'd2' : null;
     const pending = (post.ads ?? []).find((ad) => ad.pending && ad.executed !== false);
     if (pending) {
@@ -34,7 +46,17 @@ export function todayAds(posts, baseline, model, today) {
   return rows.sort((a, b) => Number(!!a.pending) - Number(!!b.pending) || b.post.date.localeCompare(a.post.date));
 }
 
-function adRow({ post, d, label, quote, advice, pending }) {
+function followUpRow(post, f) {
+  const v = { ...f, cost: yuan(f.cost), usual: yuan(f.usual), expect: yuan(f.expect), amount: yuan(f.amount), credit: yuan(f.credit), lo: f.range?.[0], hi: f.range?.[1] };
+  const badge = { more: 'cf-good', stop: 'cf-bad', wait: 'cf-mid' }[f.verdict];
+  const why = f.verdict === 'more' ? t('adv.fu.expect', v) : f.verdict === 'stop' ? t(f.reason === 'zero' ? 'adv.fu.zero' : 'adv.fu.stopWhy', v) : t('adv.fu.wait');
+  const link = f.verdict === 'wait' ? `<a class="link-btn" href="#/ocr-ad/${encodeURIComponent(post.id)}">${text('today.addReport')}</a>` : `<a class="link-btn" href="${postUrl(post.id)}">${text('today.fuSee')}</a>`;
+  return `<li class="border-t border-line py-2"><div class="flex flex-wrap items-center gap-2"><a class="link-btn" href="${postUrl(post.id)}">${esc(post.title)}</a><span class="badge ${badge}">${esc(f.verdict === 'more' ? t('today.fuMore', v) : t(`today.fu.${f.verdict}`))}</span></div>
+    <p class="mt-1">${esc(why)}</p>${link}</li>`;
+}
+
+function adRow({ post, d, label, quote, advice, pending, followUp }) {
+  if (followUp) return followUpRow(post, followUp);
   if (pending) return `<li class="border-t border-line py-2"><a class="link-btn" href="${postUrl(post.id)}">${esc(post.title)}</a>
     <p>${text('today.pendingAd', { price: yuan(pending.spend) || t('today.noPrice') })}</p>
     <a class="link-btn" href="#/ocr-ad/${encodeURIComponent(post.id)}">${text('today.addReport')}</a></li>`;

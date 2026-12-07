@@ -45,3 +45,13 @@ describe('platform peer comparison read wrong', () => {
     expect(p.d1Meta.peer.avgWatch).toEqual({ value: 45.6, median: 37.6, beat: 0.58 });
   });
 });
+
+describe("today's ad tasks", () => {
+  it('lists the follow-up answer while the ad is recent, not a week later', async () => {
+    const { todayAds } = await import('../src/views/xhs/today.js');
+    const p = post(10, [ad('11', 30, 22)]);
+    const rows = todayAds([...history, p], null, null, '2026-10-12');
+    expect(rows.find((r) => r.post.id === 'p10')?.followUp).toMatchObject({ verdict: 'more', amount: 30 });
+    expect(todayAds([...history, p], null, null, '2026-10-16').some((r) => r.post.id === 'p10')).toBe(false);
+  });
+});
