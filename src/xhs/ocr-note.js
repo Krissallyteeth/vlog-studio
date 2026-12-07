@@ -6,6 +6,7 @@
  */
 
 import { INTERESTS, nameGuess } from './ocr-ad-parse.js';
+import { cleanPeer } from './peer.js';
 
 const p100 = (s) => Number((Number(s) / 100).toPrecision(10));
 const squeeze = (s) => String(s ?? '').replace(/\s+/g, '');
@@ -324,6 +325,7 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
     out.snapshotAt = `${new Date(Date.parse(`${out.publishedAt.slice(0, 10)}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)}T00:00`;
     out.snapshotDerived = true;
   }
+  out.peer = cleanPeer(out.peer);
   return out;
 }
 

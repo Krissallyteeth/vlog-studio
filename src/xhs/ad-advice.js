@@ -109,7 +109,66 @@ export function adTimeline(post, posts, baseline, { today = new Date().toISOStri
     advised = n === 1 ? d1 : n >= 2 ? d2 ?? d1 : null;
     key = !advised || advised.verdict === 'unknown' ? 'ranBeforeAdvice' : advised.verdict === 'skip' ? 'against' : 'followed';
   }
-  return { d1, d2, ad: first ? { stage: first.stage, spend: sum(ads, (a) => a.spend), perFollow: actual, usual: isNum(usual) ? Math.round(usual * 100) / 100 : null } : null, final: { key, outcome, advised: advised?.verdict ?? null }, advice: advised };
+  return { d1, d2, ad: first ? { stage: first.stage, spend: sum(ads, (a) => a.spend), perFollow: actual, usual: isNum(usual) ? Math.round(usual * 100) / 100 : null } : null, final: { key, outcome, advised: advised?.verdict ?? null }, advice: advised, followUp: followUpAd(post, posts, { today }) };
+}
+
+/*
+ * After a follower ad on this post: run another one, and for how much? A plain answer from my own
+ * orders — no natural-reach judgement is needed (the ad already mixed the numbers).
+ *  - The price this post's follower ads got against my usual price before them.
+ *  - If I ran second follower ads on other posts, how much dearer the second one usually was
+ *    (applied to this post's price); without such history, this post's price as it is.
+ *  - More (verdict 'more') when that expected price is at least 20% under my usual; otherwise stop.
+ *  - Amount: what the last follower ad cost me (the price was measured at that size), with the
+ *    followers it would bring between my usual price and the expected one.
+ * Only within a week of publishing (later, the post has stopped being shown).
+ */
+const MORE_BELOW = 0.8;
+const FRESH_DAYS = 7;
+const r2 = (v) => Math.round(v * 100) / 100;
+const adDay = (post, a) => a.start?.slice(0, 10) || (post.date ? day(post.date, stageDay(a.stage) ?? 1) : '');
+const followAds = (post) => (post.ads ?? []).filter((a) => a.executed !== false && goalType(a.goal) === 'follow').sort((a, b) => adDay(post, a).localeCompare(adDay(post, b)));
+const costOf = (list) => {
+  const f = sum(list, (a) => a.order.follows * (isNum(a.share) ? a.share : 1));
+  return f > 0 ? sum(list, (a) => a.spend) / f : null;
+};
+const hasResult = (a) => !a.pending && isNum(a.order?.follows) && isNum(a.spend);
+
+export function followUpAd(post, posts, { today = new Date().toISOString().slice(0, 10) } = {}) {
+  const ads = followAds(post);
+  if (!ads.length) return null;
+  if (!ads.every(hasResult)) return { verdict: 'wait' };
+  if (post.date && today > day(post.date, FRESH_DAYS)) return { verdict: 'late', days: FRESH_DAYS };
+  const last = ads.at(-1);
+  const follows = sum(ads, (a) => a.order.follows * (isNum(a.share) ? a.share : 1));
+  const cost = costOf(ads);
+  const since = adDay(post, ads[0]) || '9999';
+  const before = adOrders(posts.filter((p) => p.id !== post.id)).filter((o) => o.date && o.date < since && goalType(o.goal) === 'follow' && isNum(o.metrics.follows) && isNum(o.spend));
+  const usual = perFollow(before);
+  if (!isNum(usual) || before.length < MIN) return { verdict: 'unknown', n: before.length };
+  if (follows === 0 || !isNum(cost)) return { verdict: 'stop', reason: 'zero', usual: r2(usual) };
+  // My second follower ads on other posts: how their price compared with the first.
+  const ratios = posts
+    .filter((p) => p.id !== post.id)
+    .map((p) => followAds(p).filter(hasResult))
+    .filter((list) => list.length >= 2)
+    .map((list) => [costOf([list[0]]), costOf([list[1]])])
+    .filter(([a, b]) => isNum(a) && isNum(b) && a > 0)
+    .map(([a, b]) => b / a);
+  const ratio = ratios.length >= MIN ? median(ratios) : null;
+  const expect = cost * (ratio ?? 1);
+  const amount = last.spend;
+  const base = { cost: r2(cost), usual: r2(usual), n: before.length, ratio: ratio == null ? null : r2(ratio), ratioN: ratios.length, expect: r2(expect), pct: Math.round(Math.abs(1 - expect / usual) * 100) };
+  if (expect > usual * MORE_BELOW) return { verdict: 'stop', reason: 'price', ...base };
+  return {
+    verdict: 'more',
+    ...base,
+    amount,
+    credit: isNum(last.credit) && last.credit > 0 ? last.credit : null,
+    goal: last.goal,
+    hours: last.hours ?? null,
+    range: [Math.floor(amount / usual), Math.floor(amount / expect)],
+  };
 }
 
 /** Over all posts: how decisions and advice turned out (to learn whether the advice is worth following). */

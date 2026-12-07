@@ -169,7 +169,11 @@ export async function renderPost([id], { isCurrent, keepY }) {
       if (v.what) v.what = t(`adc.what.${v.what}`);
       return t(`adc.${x.key}`, v);
     };
-    return `<div class="mt-2"><p class="text-[12px] font-semibold">${esc(t('adc.title'))}</p><ul class="mt-1 flex flex-col gap-1">${items.map((x) => `<li class="rounded-[8px] px-2 py-1 leading-relaxed ${TONE[x.tone]}">${emph(text(x))}${x.ref ? ` <span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : ''}</li>`).join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('adc.note'))}</p></div>`;
+    // The plain verdict first: what the order bought cost less / about the same / more than usual.
+    const unit = items.find((x) => /^(unit|read)(Cheaper|Same|Dearer)$/.test(x.key));
+    const grade = unit ? (/Cheaper$/.test(unit.key) ? 'good' : /Dearer$/.test(unit.key) ? 'bad' : 'same') : null;
+    const badge = grade ? `<p class="mb-1 rounded-[8px] px-2 py-1.5 text-[14px] font-bold ${{ good: 'cf-good', same: 'cf-mid', bad: 'cf-bad' }[grade]}">${esc(t(`adc.grade.${grade}`))}${unit.ref ? ` <span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : ''}</p>` : '';
+    return `<div class="mt-2">${badge}<p class="text-[12px] font-semibold">${esc(t('adc.title'))}</p><ul class="mt-1 flex flex-col gap-1">${items.map((x) => `<li class="rounded-[8px] px-2 py-1 leading-relaxed ${TONE[x.tone]}">${emph(text(x))}${x.ref ? ` <span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : ''}</li>`).join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('adc.note'))}</p></div>`;
   };
   // This post's format against other posts with the same / another choice (cover → click rate, video → views).
   const formatCompareHtml = () => {

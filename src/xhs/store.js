@@ -3,6 +3,7 @@ import { DEFAULT_CONTENT_TYPES, INPUT_METRICS, VALIDITY } from './metrics.js';
 import { buildBaseline } from './stats.js';
 import { deleteOne, getAll, getMetaValue, getOne, putMany, replaceStores, setMetaValue } from './db.js';
 import { normalizeSearchPick } from './search-evidence.js';
+import { cleanPeer } from './peer.js';
 
 /*
  * Repository for 小红书 records. Device-only: nothing here is uploaded or synced.
@@ -191,8 +192,8 @@ export function normalizePost(raw = {}, now = Date.now()) {
     searchPick: normalizeSearchPick(raw.searchPick),
     // What the D+1 / D+2 screenshots showed besides the metrics: when the data was cut, the
     // platform's peer median and rank, traffic sources, audience.
-    d1Meta: noteMeta(raw.d1Meta),
-    d2Meta: noteMeta(raw.d2Meta),
+    d1Meta: noteMeta(raw.d1Meta, raw.d1),
+    d2Meta: noteMeta(raw.d2Meta, raw.d2),
     source: raw.source ?? null, // { file, sheet, row, importedAt, cells: { col: { v, f, w } } }
     screenshots: Array.isArray(raw.screenshots) ? raw.screenshots.filter((x) => typeof x === 'string') : [],
     createdAt: num(raw.createdAt) ?? now,
@@ -213,9 +214,10 @@ function noteAi(raw) {
     audience: raw.audience ? parts(raw.audience, ['title', 'text']) : null,
   };
 }
-function noteMeta(raw) {
+// `own`: the post's numbers at that stage, to drop a peer value read wrong (src/xhs/peer.js).
+function noteMeta(raw, own = {}) {
   if (!raw || typeof raw !== 'object') return null;
-  const peer = Object.fromEntries(Object.entries(raw.peer && typeof raw.peer === 'object' ? raw.peer : {}).map(([k, v]) => [k, { value: num(v?.value), median: num(v?.median), beat: num(v?.beat) }]));
+  const peer = cleanPeer(Object.fromEntries(Object.entries(raw.peer && typeof raw.peer === 'object' ? raw.peer : {}).map(([k, v]) => [k, { value: num(v?.value), median: num(v?.median), beat: num(v?.beat) }])), own && typeof own === 'object' ? own : {});
   const aud = raw.audience && typeof raw.audience === 'object' ? raw.audience : {};
   return {
     snapshotAt: str(raw.snapshotAt),
@@ -267,8 +269,8 @@ export function normalizeIncome(raw = {}, now = Date.now()) {
     experimentNote: str(raw.experimentNote).slice(0, 1000),
     // What the D+1 / D+2 screenshots showed besides the metrics: when the data was cut, the
     // platform's peer median and rank, traffic sources, audience.
-    d1Meta: noteMeta(raw.d1Meta),
-    d2Meta: noteMeta(raw.d2Meta),
+    d1Meta: noteMeta(raw.d1Meta, raw.d1),
+    d2Meta: noteMeta(raw.d2Meta, raw.d2),
     source: raw.source ?? null,
     createdAt: num(raw.createdAt) ?? now,
     updatedAt: num(raw.updatedAt) ?? now,

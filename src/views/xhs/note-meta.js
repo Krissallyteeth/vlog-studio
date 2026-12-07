@@ -4,6 +4,7 @@ import { fmt } from '../../xhs/format.js';
 import { METRIC } from '../../xhs/metrics.js';
 import { emph } from './insight-text.js';
 import { channelFindings } from '../../xhs/channels.js';
+import { cleanPeer } from '../../xhs/peer.js';
 
 /*
  * What a post's D+1 / D+2 screenshots showed besides the metrics (src/xhs/ocr-note.js): the data's
@@ -57,10 +58,12 @@ export function noteMetaHtml(meta, post, stageLabel = 'D+1', { posts = [], edit 
   const parts = [];
   const h = windowHours(meta, post);
   if (meta.snapshotAt) parts.push(`<p class="text-[13px]">${esc(t('nm.window', { stage: stageLabel, at: meta.snapshotAt.replace('T', ' '), h: h ?? '?' }))}${meta.snapshotDerived ? ` <span class="text-muted">${esc(t('nm.derived'))}</span>` : ''}</p>`);
-  const peer = Object.entries(meta.peer ?? {}).filter(([k, v]) => METRIC[k] && v.median != null);
+  // Checked again on show (records read before the check, against this post's own numbers).
+  const own = post?.[stageLabel === 'D+2' ? 'd2' : 'd1'];
+  const peer = Object.entries(cleanPeer(meta.peer, own)).filter(([k]) => METRIC[k]);
   if (peer.length) {
     parts.push(`<div class="table-scroll mt-2"><table class="xtable"><thead><tr><th>${esc(t('nm.peerMetric'))}</th><th class="num" data-m="key">${esc(t('nm.this'))}</th><th class="num" data-m="inline">${esc(t('nm.peerMedian'))}</th><th class="num" data-m="inline">${esc(t('nm.peerRank'))}</th></tr></thead><tbody>${peer
-      .map(([k, v]) => `<tr><td>${esc(METRIC[k].zh)}</td><td class="num">${esc(fmt(k, v.value))}</td><td class="num">${esc(fmt(k, v.median))}</td><td class="num ${v.beat >= 0.6 ? 'cf-good' : v.beat <= 0.4 ? 'cf-mid' : ''}">${v.beat == null ? '–' : esc(t('nm.top', { p: Math.max(1, Math.round((1 - v.beat) * 100)) }))}</td></tr>`)
+      .map(([k, v]) => `<tr><td>${esc(METRIC[k].zh)}</td><td class="num">${esc(fmt(k, v.value))}</td><td class="num">${esc(fmt(k, v.median) || '–')}</td><td class="num ${v.beat >= 0.6 ? 'cf-good' : v.beat <= 0.4 ? 'cf-mid' : ''}">${v.beat == null ? '–' : esc(t('nm.top', { p: Math.max(1, Math.round((1 - v.beat) * 100)) }))}</td></tr>`)
       .join('')}</tbody></table></div><p class="mt-1 text-[12px] text-muted">${esc(t('nm.peerNote'))}</p>`);
   }
   const segs = (meta.segments ?? []).filter((x) => x.loss != null);
