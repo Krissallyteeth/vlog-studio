@@ -185,7 +185,7 @@ export function postFunnel(post, posts, baseline, which = 'd1', model = null) {
   if (seg && !checks.some((c) => c.step === 'opening') && checks.length < MAX_CHECKS) {
     checks.push({ step: 'opening', evidence: 'segment', loss: seg.loss, to: seg.to, ...editingPlan('retain5s', post) });
   }
-  const missing = steps.filter((s) => s.state === 'missing').map((s) => s.key);
+  const missing = steps.filter((s) => s.state === 'missing' && !s.metrics.some((m) => isNum(m.value))).map((s) => s.key);
   return { ...base, checks, missing, learned, status: checks.length ? 'checks' : missing.length ? 'partial' : 'steady' };
 }
 
@@ -218,6 +218,6 @@ function imageFunnel(post, posts, which) {
     s.bottleneck = checks.some((c) => c.step === s.key);
     s.reference = !ref.reliable || (firstWeak >= 0 && i > firstWeak && !s.bottleneck);
   });
-  const missing = steps.filter((s) => s.state === 'missing').map((s) => s.key);
+  const missing = steps.filter((s) => s.state === 'missing' && !s.metrics.some((m) => isNum(m.value))).map((s) => s.key);
   return { ...base, checks, missing, learned: false, status: checks.length ? 'checks' : missing.length ? 'partial' : 'steady' };
 }

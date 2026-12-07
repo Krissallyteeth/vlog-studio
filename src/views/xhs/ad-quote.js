@@ -3,7 +3,7 @@ import { $, esc, toast } from '../../ui/dom.js';
 import { icon } from '../../ui/icons.js';
 import { quoteOutcome } from '../../xhs/ad-sim.js';
 import { parseAdQuote } from '../../xhs/ocr-ad-quote.js';
-import { activeBaseline, getPost, listPosts, onXhsChange, savePosts } from '../../xhs/store.js';
+import { activeBaseline, getSettings, getPost, listPosts, onXhsChange, savePosts } from '../../xhs/store.js';
 import { decisionCardHtml } from './ad-sim.js';
 import { calibrate } from '../../xhs/learn-apply.js';
 import { learnModel } from '../../xhs/learning.js';
@@ -71,7 +71,7 @@ export function bindQuote(root, ctx) {
     const fresh = post && posts.find((p) => p.id === post.id);
     const has = fresh?.adQuotes?.some((q) => q.stage === stageLabel(stage));
     const model = learnModel(posts, baseline, (await getMetaValue('learning')) ?? {});
-    box.innerHTML = has ? decisionCardHtml(fresh, posts, baseline, model) : '';
+    box.innerHTML = has ? decisionCardHtml(fresh, posts, baseline, model, (await getSettings()).adPolicy) : '';
   };
   drawDecision();
   const off = onXhsChange(() => (root.isConnected ? drawDecision() : off()));

@@ -1,7 +1,9 @@
 import { t } from '../../i18n/index.js';
 import { esc, toast } from '../../ui/dom.js';
 import { addDays } from '../../lib/dates.js';
-import { adviceAt, followUpAd } from '../../xhs/ad-advice.js';
+import { adviceAt } from '../../xhs/ad-advice.js';
+import { decision, orderFacts } from '../../xhs/decisions.js';
+import { decisionHtml } from './decisions.js';
 import { stageDay } from '../../xhs/store.js';
 import { fmt, yuan } from '../../xhs/format.js';
 import { RATES } from '../../xhs/funnel.js';
@@ -9,7 +11,7 @@ import { laterPost, nextTrial, trialFormat, trialResult } from '../../xhs/trials
 import { MIN_COMPARE, isImage, isValidRecord } from '../../xhs/note-format.js';
 import { writeTrial } from '../../xhs/db.js';
 import { notifyChanged } from '../../xhs/store.js';
-import { reasonText, verdictBadge } from './ad-flow.js';
+
 
 const text = (key, vars) => esc(t(key, vars));
 const postUrl = (id) => '#/c/' + encodeURIComponent(id);
@@ -21,50 +23,39 @@ const value = (k, n) => k in RATES ? fmt('ctr', n) : fmt(k, n);
 const FOLLOW_UP_DAYS = 3;
 const lastAdDay = (post) => (post.ads ?? []).filter((a) => a.executed !== false).map((a) => a.start?.slice(0, 10) || (post.date ? addDays(post.date, stageDay(a.stage) ?? 1) : '')).filter(Boolean).sort().at(-1) ?? '';
 
-export function todayAds(posts, baseline, model, today) {
+export function todayAds(posts, baseline, model, today, settings) {
+  const orders = orderFacts(posts);
   const rows = [];
   for (const post of posts) {
     // After a follower ad: run another one (how much) or not — shown while the ad is recent.
     const last = lastAdDay(post);
-    const fu = last && addDays(last, FOLLOW_UP_DAYS) >= today ? followUpAd(post, posts, { today }) : null;
-    if (fu && ['more', 'stop', 'wait'].includes(fu.verdict) && !(post.ads ?? []).some((ad) => ad.pending && ad.executed !== false)) {
-      rows.push({ post, followUp: fu });
+    const choice = decision(post, posts, baseline, { today, settings, model, orders });
+    if (last && addDays(last, FOLLOW_UP_DAYS) >= today && !(post.ads ?? []).some((ad) => ad.pending && ad.executed !== false)) {
+      rows.push({ post, choice, followUp: { verdict: choice.action, amount: choice.amount } });
       continue;
     }
     const d = addDays(post.date, 1) === today ? 'd1' : addDays(post.date, 2) === today ? 'd2' : null;
     const pending = (post.ads ?? []).find((ad) => ad.pending && ad.executed !== false);
     if (pending) {
-      rows.push({ post, pending });
+      rows.push({ post, pending, choice });
       continue;
     }
     if (!d) continue;
     const label = d === 'd1' ? 'D+1' : 'D+2';
     const quote = (post.adQuotes ?? []).filter((q) => q.stage === label).sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))[0];
     if ((post.ads ?? []).some((ad) => ad.executed !== false) || quote?.decision) continue;
-    rows.push({ post, d, label, quote, advice: adviceAt(post, posts, baseline, d, model) });
+    rows.push({ post, d, label, quote, choice, advice: adviceAt(post, posts, baseline, d, model) });
   }
   return rows.sort((a, b) => Number(!!a.pending) - Number(!!b.pending) || b.post.date.localeCompare(a.post.date));
 }
 
-function followUpRow(post, f) {
-  const v = { ...f, cost: yuan(f.cost), usual: yuan(f.usual), expect: yuan(f.expect), amount: yuan(f.amount), credit: yuan(f.credit), lo: f.range?.[0], hi: f.range?.[1] };
-  const badge = { more: 'cf-good', stop: 'cf-bad', wait: 'cf-mid' }[f.verdict];
-  const why = f.verdict === 'more' ? t('adv.fu.expect', v) : f.verdict === 'stop' ? t(f.reason === 'zero' ? 'adv.fu.zero' : 'adv.fu.stopWhy', v) : t('adv.fu.wait');
-  const link = f.verdict === 'wait' ? `<a class="link-btn" href="#/ocr-ad/${encodeURIComponent(post.id)}">${text('today.addReport')}</a>` : `<a class="link-btn" href="${postUrl(post.id)}">${text('today.fuSee')}</a>`;
-  return `<li class="border-t border-line py-2"><div class="flex flex-wrap items-center gap-2"><a class="link-btn" href="${postUrl(post.id)}">${esc(post.title)}</a><span class="badge ${badge}">${esc(f.verdict === 'more' ? t('today.fuMore', v) : t(`today.fu.${f.verdict}`))}</span></div>
-    <p class="mt-1">${esc(why)}</p>${link}</li>`;
-}
-
-function adRow({ post, d, label, quote, advice, pending, followUp }) {
-  if (followUp) return followUpRow(post, followUp);
-  if (pending) return `<li class="border-t border-line py-2"><a class="link-btn" href="${postUrl(post.id)}">${esc(post.title)}</a>
-    <p>${text('today.pendingAd', { price: yuan(pending.spend) || t('today.noPrice') })}</p>
-    <a class="link-btn" href="#/ocr-ad/${encodeURIComponent(post.id)}">${text('today.addReport')}</a></li>`;
-  const price = Number.isFinite(quote?.pay) ? yuan(quote.pay) : t('today.noPrice');
-  return `<li class="border-t border-line py-2"><div class="flex flex-wrap items-center gap-2"><a class="link-btn" href="${postUrl(post.id)}">${esc(post.title)}</a><span class="text-muted">${label}</span>${verdictBadge(advice)}</div>
-    <p class="mt-1">${text('today.quote', { price })}${advice?.expect ? ' · ' + text('today.unit', { cost: yuan(advice.expect.cost), n: advice.expect.n }) : ''}</p>
-    ${advice?.reasons?.length ? `<p class="text-muted">${esc(reasonText(advice.reasons[0]))}</p>` : ''}
-    <a class="link-btn" href="${captureUrl(post.id, d)}">${text(advice ? 'today.checkQuote' : 'today.enter', { stage: label })}</a></li>`;
+function adRow({ post, d, label, quote, choice }) {
+  const waiting = choice.action === 'wait';
+  const url = waiting ? '#/ocr-ad/' + encodeURIComponent(post.id) : d ? captureUrl(post.id,d) : postUrl(post.id);
+  const link = waiting ? text('today.addReport') : d ? text(post[d]?.views == null ? 'today.enter' : 'today.checkQuote',{stage:label}) : text('today.fuSee');
+  return '<li class="border-t border-line py-2"><a class="link-btn" href="' + postUrl(post.id) + '">' + esc(post.title) + '</a>' +
+    decisionHtml(choice,true) + (quote?.pay != null ? '<p>'+text('today.quote',{price:yuan(quote.pay)})+'</p>' : '') +
+    '<a class="link-btn" href="' + url + '">' + link + '</a></li>';
 }
 
 const button = (action, label, primary = false) => `<button type="button" class="btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-sm" data-trial-action="${action}">${text(label)}</button>`;
@@ -108,9 +99,9 @@ function trialHtml(trial, posts, projects, model) {
  * The dashboard's top cards, following its [전체 | 영상 | 图文] view: 图文 shows the 图文 ad decisions
  * and a suggestion for the next 图文 (from my earlier 图文); 영상 and 전체 keep the video track's.
  */
-export function dashboardTasks(posts, projects, trials, baseline, model, today, view = 'video') {
+export function dashboardTasks(posts, projects, trials, baseline, model, today, view = 'video', settings) {
   const format = view === 'image' ? 'image' : 'video';
-  const ads = todayAds(posts, baseline, model, today).filter((r) => view === 'all' || isImage(r.post) === (format === 'image'));
+  const ads = todayAds(posts, baseline, model, today, settings).filter((r) => view === 'all' || isImage(r.post) === (format === 'image'));
   const suggestion = nextTrial(posts, baseline, model, format);
   const records = trials.filter((r) => trialFormat(r) === format).sort((a, b) => b.sourceDate.localeCompare(a.sourceDate));
   if (suggestion && !records.some((r) => r.sourceId === suggestion.sourceId)) records.unshift(suggestion);
@@ -156,5 +147,5 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
       } finally { btn.disabled = false; }
     });
   }
-  return { html, bind };
+  return { html, bind, ads };
 }

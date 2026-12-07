@@ -20,7 +20,7 @@ function bar(m) {
 
 function stepRow(s, i) {
   const main = s.metrics.find((m) => isNum(m.value)) ?? s.metrics[0];
-  const badge = s.state === 'missing' ? `<span class="badge bg-surface-2">${esc(t('fn.state.missing'))}</span>` : `<span class="badge ${STATE_CLASS[s.state]}">${esc(t(`fn.state.${s.state}`))}</span>`;
+  const badge = s.state === 'missing' ? `<span class="badge bg-surface-2">${esc(t(isNum(main.value) ? 'coach.noBase' : 'fn.state.missing'))}</span>` : `<span class="badge ${STATE_CLASS[s.state]}">${esc(t(`fn.state.${s.state}`))}</span>`;
   const extra = [
     s.bottleneck ? `<span class="badge cf-bad">${esc(t('fn.bottleneck'))}</span>` : '',
     s.reference ? `<span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : '',

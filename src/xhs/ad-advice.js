@@ -2,6 +2,7 @@ import { adInWindow, adOrders, goalType } from './ad-report.js';
 import { METRIC } from './metrics.js';
 import { median, ordered, relDiff, stage } from './stats.js';
 import { isValidRecord, noteFormat } from './note-format.js';
+import { windowOf } from './growth.js';
 import { stageDay } from './store.js';
 
 /*
@@ -32,8 +33,8 @@ export function adviceAt(post, posts, baseline, which = 'd1', model = null) {
   const d = stage(post, which);
   if (!isNum(d.views) || !post.date) return null;
   const decideOn = day(post.date, which === 'd1' ? 1 : 2);
-  if (!isValidRecord(post) || adInWindow(post, which).any) return { verdict: 'unknown', reasons: [{ key: 'mixedData', vars: {} }], expect: null, decideOn };
-  const before = ordered(posts).filter((p) => p.id !== post.id && p.date && p.date < post.date && isValidRecord(p) && noteFormat(p) === noteFormat(post) && !adInWindow(p, which).any);
+  if (!isValidRecord(post) || windowOf(post).group === 'check' || adInWindow(post, which).any) return { verdict: 'unknown', reasons: [{ key: 'mixedData', vars: {} }], expect: null, decideOn };
+  const before = ordered(posts).filter((p) => p.id !== post.id && p.date && p.date < post.date && isValidRecord(p) && windowOf(p).group !== 'check' && noteFormat(p) === noteFormat(post) && !adInWindow(p, which).any);
   const views = (p) => stage(p, which).views;
   const medView = median(before.map(views).filter(isNum));
   if (!isNum(medView) || before.filter((p) => isNum(stage(p, which).views)).length < 3) return { verdict: 'unknown', reasons: [{ key: 'fewPosts', vars: { n: before.filter((p) => isNum(stage(p, which).views)).length } }], expect: null, decideOn };
@@ -69,7 +70,7 @@ export function adviceAt(post, posts, baseline, which = 'd1', model = null) {
     }
   }
   // 4. What my own follower ads cost on posts like this one (same side of my median views).
-  const orders = adOrders(posts.filter((p) => p.id !== post.id)).filter((o) => o.date && o.date < decideOn && goalType(o.goal) === 'follow' && isNum(o.metrics.follows) && isNum(o.spend) && !o.multi);
+  const orders = adOrders(posts.filter((p) => p.id !== post.id && p.date < post.date && noteFormat(p) === noteFormat(post))).filter((o) => o.date && o.date < decideOn && !o.dateEstimated && !o.ad.pending && (!o.ad.end || o.ad.end.slice(0, 10) < decideOn) && goalType(o.goal) === 'follow' && isNum(o.metrics.follows) && isNum(o.spend) && !o.multi);
   const side = orders.filter((o) => isNum(views(o.links[0].post)) && (views(o.links[0].post) >= medView) === (d.views >= medView));
   const all = perFollow(orders);
   const sideCost = perFollow(side);
@@ -99,7 +100,7 @@ export function adTimeline(post, posts, baseline, { today = new Date().toISOStri
   const actual = complete && f > 0 ? Math.round((sum(fol, (a) => a.spend) / f) * 100) / 100 : null;
   // My usual price of a follower when the ad was run (orders before it).
   const firstDay = first?.start?.slice(0, 10) || (post.date && first ? day(post.date, stageDay(first.stage) ?? 1) : '');
-  const usual = perFollow(adOrders(posts.filter((p) => p.id !== post.id)).filter((o) => o.date && o.date < (firstDay || '9999') && goalType(o.goal) === 'follow' && isNum(o.metrics.follows)));
+  const usual = perFollow(adOrders(posts.filter((p) => p.id !== post.id && noteFormat(p) === noteFormat(post))).filter((o) => o.date && firstDay && o.date < firstDay && !o.multi && !o.dateEstimated && !o.ad.pending && goalType(o.goal) === 'follow' && isNum(o.metrics.follows)));
   const outcome = complete && fol.length && f === 0 ? 'zero' : !isNum(actual) || !isNum(usual) ? 'unknown' : actual <= usual * 1.05 ? 'good' : actual >= usual * 1.3 ? 'bad' : 'mid';
   let key;
   let advised = null;

@@ -289,6 +289,7 @@ export async function getSettings() {
   const s = (await getMetaValue('settings')) ?? {};
   return {
     core: s.core ?? {},
+    adPolicy: s.adPolicy ?? {},
     contentTypes: Array.isArray(s.contentTypes) && s.contentTypes.length ? s.contentTypes : [...DEFAULT_CONTENT_TYPES],
     currentRules: typeof s.currentRules === 'string' ? s.currentRules : '',
     // Won per 1 元, typed by the user (never guessed) — only used to compare ad spend with income.

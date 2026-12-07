@@ -1,3 +1,6 @@
+import { decision } from '../../xhs/decisions.js';
+import { growthReport } from '../../xhs/growth.js';
+import { growthHtml, decisionHtml } from './decisions.js';
 import { listProjects, getProject } from '../../data/repo.js';
 import { t } from '../../i18n/index.js';
 import { navigate, settleScroll } from '../../router.js';
@@ -97,6 +100,8 @@ export async function renderPost([id], { isCurrent, keepY }) {
   const image = isImage(post);
   const model = image ? null : await screenModel(posts, baseline);
   const imgRef = image ? imageMedians(posts, post, 'd1') : null;
+  const choice = decision(post, posts, baseline, { model, settings: settings.adPolicy });
+  const growth = growthReport(post, posts);
   const report = analysePost(post, posts, baseline);
   // The funnel step to fix first, against my own records; plus what this post's ads showed.
   const focus = postFocus(post, posts, baseline);
@@ -204,6 +209,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
     sub: `${post.date} ${post.time} · No.${post.no ?? ''}`,
     actions: `<button type="button" class="btn btn-secondary btn-sm" id="p-title">${icon('edit', 'size-4')}${esc(t('post.editTitle'))}</button><a href="#/data/posts/${encodeURIComponent(post.id)}" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('post.inTable'))}</a>`,
     body: `
+      <section class="card mb-3 grid gap-3" id="post-review">${growthHtml(growth)}<div class="border-t border-line pt-3">${decisionHtml(choice)}</div></section>
       <section class="card"><h2 class="section-step">1 · ${esc(t('post.s.plan'))}</h2>
         <label class="field mt-2"><span class="field-label">${esc(t('post.linkProject'))}</span>
           <select class="input" id="p-project"><option value="">${esc(t('post.noProject'))}</option>${projects.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === post.projectId ? 'selected' : ''}>${esc(pr.name)} · ${esc(pr.startDate)}</option>`).join('')}</select></label>
@@ -243,7 +249,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
         <div class="mt-3 grid gap-3 sm:grid-cols-2">${['d1', 'd2'].map((w) => `<label class="field"><span class="field-label">${esc(t('sn.noteLabel', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</span><textarea class="input min-h-[64px]" data-stage-note="${w}" rows="2" maxlength="1000" placeholder="${esc(t('sn.notePh'))}">${esc(post.stageNotes?.[w] ?? '')}</textarea></label>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('sn.noteHelpPost'))}</p>
       </section>
-      <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('nf.adNote'))}</p>` : ''}${adFlowHtml(adTimeline(post, posts, baseline, { model }))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model })}</section>
+      <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('nf.adNote'))}</p>` : ''}${adFlowHtml(adTimeline(post, posts, baseline))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model })}</section>
       <section class="card mt-3"><h2 class="section-step">5 · ${esc(t('post.s.analysis'))}</h2>
         ${funnelHtml(post, posts, baseline, 'd1', model)}
         ${image ? '' : insightList('pf', focus.items.filter((item) => item.key === 'profileConv'))}

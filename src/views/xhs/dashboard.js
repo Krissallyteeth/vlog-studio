@@ -1,6 +1,7 @@
 import { listProjects } from '../../data/repo.js';
 import { listTrials } from '../../xhs/db.js';
-import { todayString } from '../../lib/dates.js';
+import { chinaDay } from '../../xhs/decisions.js';
+import { budgetHtml, bindBudget, groupHtml, actionLabel } from './decisions.js';
 import { dashboardTasks } from './today.js';
 import { t } from '../../i18n/index.js';
 import { navigate, settleScroll } from '../../router.js';
@@ -97,8 +98,8 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const rec = adviceRecord(shown, baseline); // ad advice compares each post with its own format
   // Posts waiting for an ad decision (used in the summary card and the full card).
   const pendingHtml = (n = 3) => {
-    const pend = rec.pending.slice(-n).reverse();
-    return pend.length ? `<ul class="mt-2 flex flex-col gap-1.5 text-[13px]">${pend.map((r) => { const a = r.tl.d2 ?? r.tl.d1; return `<li class="flex flex-wrap items-center gap-2"><a class="link-btn" href="#/c/${encodeURIComponent(r.post.id)}">${esc(r.post.title)}</a>${verdictBadge(a)}<span class="text-[12px] text-muted">${esc(r.tl.d2 ? t('adv.d2') : t('adv.d1'))}${a.expect ? ` · ${esc(t('adv.expectShort', { cost: yuan(a.expect.cost) }))}` : ''}</span></li>`; }).join('')}</ul>` : `<p class="mt-2 text-[13px] text-muted">${esc(t('adv.noPending'))}</p>`;
+    const pend = tasks.ads.slice(0,n);
+    return pend.length ? pend.map(({post,choice}) => '<p class="mt-2 text-[13px]"><a class="link-btn" href="#/c/'+encodeURIComponent(post.id)+'">'+esc(post.title)+'</a> · '+actionLabel(choice)+'</p>').join('') : '<p class="mt-2 text-[13px] text-muted">'+esc(t('today.noAds'))+'</p>';
   };
   const adviceCard = () => {
     const line = (g, k) => (g.n ? `<li>${esc(t(k, { n: g.measured ?? g.n, cost: g.cost == null ? '–' : yuan(g.cost), good: g.good }))}</li>` : '');
@@ -153,7 +154,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   };
   const kpi = (label, value, sub = '', cls = '') => `<div class="kpi ${cls}"><p class="kpi-label">${esc(label)}</p><p class="kpi-value">${esc(value)}</p>${sub ? `<p class="text-[11px] opacity-75">${esc(sub)}</p>` : ''}</div>`;
   const empty = !all.length;
-  const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, todayString(), view);
+  const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, chinaDay(), view, settings.adPolicy);
   const pct = (v) => (v == null ? '–' : `${(v * 100).toFixed(2)}%`);
   const trendCls = (v) => (v == null ? '' : v > 0.2 ? 'cf-good' : v < -0.2 ? 'cf-bad' : 'cf-mid');
   const followersKpi = kpi(t('dash.k.followers'), counts.length ? `+${followersD1}` : '–', [t('today.recorded', { n: counts.length, total: shown.length }), fanGrowth == null ? '' : t('dash.k.followersSub', { n: fanGrowth >= 0 ? `+${fanGrowth}` : fanGrowth })].filter(Boolean).join(' · '));
@@ -224,10 +225,11 @@ export async function renderDashboard({ isCurrent, keepY }) {
     title: t('dash.title'),
     sub: t('dash.sub'),
     actions: `<a href="#/ocr" class="btn btn-secondary btn-sm">${icon('scan', 'size-4')}${esc(t('nav.ocr'))}</a><a href="#/data/posts" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('nav.data'))}</a>`,
-    body: tasks.html + (empty
+    body: tasks.html + budgetHtml(all, settings.adPolicy) + (empty
       ? `<div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
       : `
       ${picker ? `<div class="mb-3 flex flex-wrap items-center gap-2" id="format-view">${picker}<p class="text-[12px] text-muted">${esc(t(`nf.viewNote.${view}`))}</p></div>` : ''}
+      ${view === 'all' ? [posts, imgs].map((group,i) => group.some((p) => p.d2?.views != null) ? `<h3 class="font-semibold">${esc(t(i ? 'nf.image' : 'nf.video'))}</h3>${groupHtml(group)}` : '').join('') : groupHtml(shown)}
       <div class="kpi-grid">
         ${kpis[view]().join('')}
       </div>
@@ -288,6 +290,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   });
 
   tasks.bind(root);
+  bindBudget(root);
   if (!empty) {
     // D+1 or D+2 (remembered). A point is "with ads" when an ad ran before that stage's data cut;
     // for counts the natural part (ad report numbers taken out) is drawn as a second, dashed line.
