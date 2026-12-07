@@ -1,3 +1,4 @@
+import { cleanCrop } from './ocr-reread.js';
 import { compressImage } from '../../data/media.js';
 import { uid } from '../../lib/ids.js';
 import { t } from '../../i18n/index.js';
@@ -114,49 +115,7 @@ export async function refineAudience(parsed, sources) {
     }
     return bitmaps.get(i);
   };
-  /**
-   * Crop → 2× → keep only dark, neutral pixels (text) as black on white. `ink`: how light a pixel may
-   * be and still count as text (a higher value keeps the soft edges of thin strokes, which some
-   * browsers draw lighter when enlarging).
-   */
-  const clean = (bmp, x0, y0, x1, y1, scale = 2, ink0 = 150) => {
-    const w = Math.max(1, Math.round(x1 - x0));
-    const h = Math.max(1, Math.round(y1 - y0));
-    // The crop is copied pixel for pixel (no browser scaling: browsers smooth an enlargement
-    // differently, so the same screenshot read differently on a phone), then judged as text / not
-    // text and enlarged here, the same way in every browser.
-    const src = document.createElement('canvas');
-    src.width = w;
-    src.height = h;
-    const sg = src.getContext('2d', { willReadFrequently: true });
-    sg.fillStyle = '#fff';
-    sg.fillRect(0, 0, w, h);
-    sg.drawImage(bmp, Math.round(x0), Math.round(y0), w, h, 0, 0, w, h);
-    const a = sg.getImageData(0, 0, w, h).data;
-    const inkAt = new Uint8Array(w * h);
-    for (let p = 0, i = 0; p < w * h; p++, i += 4) {
-      const mx = Math.max(a[i], a[i + 1], a[i + 2]);
-      const mn = Math.min(a[i], a[i + 1], a[i + 2]);
-      inkAt[p] = mx < ink0 && mx - mn < 45 ? 1 : 0; // dark grey/black text; the red bar and grey track are not
-    }
-    const c = document.createElement('canvas');
-    c.width = w * scale;
-    c.height = h * scale;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    const out = g.createImageData(c.width, c.height);
-    const o = out.data;
-    for (let y = 0; y < c.height; y++) {
-      const row = Math.min(h - 1, Math.floor(y / scale)) * w;
-      for (let x = 0; x < c.width; x++) {
-        const v = inkAt[row + Math.min(w - 1, Math.floor(x / scale))] ? 0 : 255;
-        const k = (y * c.width + x) * 4;
-        o[k] = o[k + 1] = o[k + 2] = v;
-        o[k + 3] = 255;
-      }
-    }
-    g.putImageData(out, 0, 0);
-    return c;
-  };
+  const clean = cleanCrop; // crop → enlarge → text only (ocr-reread.js)
   // What each second reading returned (copied with "인식 원문 복사", to diagnose a phone).
   const log = (parsed.rereadLog ??= []);
   let fixed = 0;

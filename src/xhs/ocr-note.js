@@ -5,7 +5,7 @@
  * Pure: OCR lines in, plain values out.
  */
 
-import { nameGuess } from './ocr-ad-parse.js';
+import { INTERESTS, nameGuess } from './ocr-ad-parse.js';
 
 const p100 = (s) => Number((Number(s) / 100).toPrecision(10));
 const squeeze = (s) => String(s ?? '').replace(/\s+/g, '');
@@ -87,9 +87,43 @@ export function metricLines(lines) {
 const DIAG = { 流量转化: 'ctr', 开头吸引力: 'retain5s', 互动表现: 'interactionRate', 内容深度: 'avgWatch' };
 const LABEL = { 封面点击率: 'ctr', '5秒完播率': 'retain5s', 互动率: 'interactionRate', 平均观看时长: 'avgWatch' };
 const SOURCES = { 首页推荐: 'home', 视频推荐: 'videoRec', 搜索: 'search', 关注页面: 'followPage', 个人主页: 'profile', 其他来源: 'other' };
-const AGES = ['<18', '18-24', '25-34', '35-44', '>44'];
+export const AGES = ['<18', '18-24', '25-34', '35-44', '>44'];
 // City rows: only names known here are kept (a misread name such as "每仆" for 海外 is left out).
 const CITIES = new Set('海外 北京 上海 广州 深圳 成都 杭州 重庆 武汉 西安 南京 天津 苏州 长沙 郑州 青岛 海口 三亚 香港 澳门 台北 厦门 昆明 贵阳 沈阳 大连 哈尔滨 济南 合肥 福州 南宁 宁波 东莞 佛山 无锡 长春 石家庄 太原 南昌 兰州 乌鲁木齐 呼和浩特 银川 西宁 拉萨 珠海 温州 泉州 烟台 徐州 常州 绍兴 嘉兴 金华 台州 惠州 中山 江门 湛江 汕头 洛阳 襄阳 宜昌 桂林 柳州 遵义 绵阳 三亚 儋州 万宁 文昌 琼海'.split(' '));
+
+// 城市等级 rows (not stored; read so that they are not taken for cities).
+export const TIERS = ['一线城市', '新一线城市', '二线城市', '三线城市', '四线城市', '五线城市', '国外', '其他'];
+/** The names an audience chart of a note can show. */
+export const noteNames = (sec) => (sec === 'city' ? [...CITIES] : sec === 'interest' ? INTERESTS : sec === 'tier' ? TIERS : null);
+
+const headOf = (tx) => (/性别分布/.test(tx) ? 'gender' : /年龄分布/.test(tx) ? 'age' : /城市分布/.test(tx) ? 'city' : /城市等级/.test(tx) ? 'tier' : /兴趣分布/.test(tx) ? 'interest' : '');
+
+/** A chart row's name: known names only; a garbled one is '' (read again from the image, or left out). */
+export function rowName(raw, sec) {
+  const t = String(raw ?? '').replace(/[^一-鿿]/g, '');
+  if (!t) return '';
+  if (sec === 'city') return CITIES.has(t) ? t : '';
+  const g = nameGuess(t, sec, noteNames(sec));
+  return g.sure ? g.name : '';
+}
+
+/**
+ * The city / interest shares from the chart rows (several screenshots, in order). The same name read
+ * twice with different shares is left out (one reading is wrong); the charts list the largest share
+ * first, so a share smaller than one listed below it is left out too.
+ */
+export function audienceFromRows(rows, sec) {
+  const mine = rows.filter((x) => x.sec === sec);
+  // Order is checked inside one screenshot (its rows are in chart order), against every share read there.
+  const outOfOrder = (r) => mine.some((x) => x.img === r.img && x.y0 > r.y0 && isNum(x.value) && x.value > r.value + 1e-9);
+  const seen = new Map();
+  const bad = new Set();
+  for (const r of mine.filter((x) => x.name && isNum(x.value) && !outOfOrder(x))) {
+    if (!seen.has(r.name)) seen.set(r.name, r.value);
+    else if (Math.abs(seen.get(r.name) - r.value) > 1e-9) bad.add(r.name);
+  }
+  return Object.fromEntries([...seen.entries()].filter(([k]) => !bad.has(k)));
+}
 
 const num = (s) => {
   const m = /(\d+(?:\.\d+)?)\s*(%|秒|s)?/.exec(s);
@@ -130,11 +164,18 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
       if (!/观众画像/.test(tx) && (!out.snapshotAt || at < out.snapshotAt)) out.snapshotAt = at;
     }
   }
-  for (const lines of linesPerImage) {
+  // Every audience chart row (where it is, what was read), for a second reading of the image.
+  const rows = [];
+  for (const [img, lines] of linesPerImage.entries()) {
     const texts = lines.map(lineText);
     const comments = isCommentScreen(lines);
+    const imgW = Math.max(0, ...lines.flatMap((l) => (l.words ?? []).filter((w) => w.bbox).map((w) => w.bbox.x1)));
     let diag = '';
-    let section = '';
+    // A screenshot scrolled into a chart starts below its heading: its first rows belong to the
+    // chart before the first heading it shows (性别 → 年龄 → 城市 → 城市等级 → 兴趣).
+    const ORDER = ['gender', 'age', 'city', 'tier', 'interest'];
+    const firstHead = texts.map(headOf).find(Boolean);
+    let section = firstHead ? ORDER[ORDER.indexOf(firstHead) - 1] ?? '' : '';
     let afterTags = false;
     texts.forEach((tx, i) => {
       // Title: the line right below "笔记分析详情" (or the author's post on the comment screen).
@@ -166,7 +207,7 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
         if (m) out.sources[key] ??= p100(m[1]);
       }
       // Audience sections.
-      const sec = /性别分布/.test(tx) ? 'gender' : /年龄分布/.test(tx) ? 'age' : /城市分布/.test(tx) ? 'city' : /城市等级/.test(tx) ? 'tier' : /兴趣分布/.test(tx) ? 'interest' : '';
+      const sec = headOf(tx);
       if (sec) section = sec;
       const pct = /(\d+(?:\.\d+)?)%$/.exec(tx);
       if (section === 'gender') {
@@ -179,14 +220,16 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
         const a = AGES.find((x) => tx.startsWith(x));
         const loose = a && /(\d{1,2})$/.exec(tx.slice(a.length));
         if (loose) ageLoose[a] ??= p100(loose[1]);
-      } else if ((section === 'city' || section === 'interest') && pct) {
-        // The name: the words at the left edge only (the bar after it reads as junk characters);
-        // interests are matched to the known names, a doubtful one is left out.
-        const right = Math.max(...lines[i].words.map((w) => w.bbox?.x1 ?? 0));
-        const raw = lines[i].words.filter((w) => w.bbox && w.bbox.x1 < right * 0.26 && (w.confidence ?? 100) >= 50).map((w) => w.text).join('').replace(/[^一-鿿]/g, '');
-        const g = section === 'interest' ? nameGuess(raw, 'interest') : null;
-        const name = g ? (g.sure ? g.name : '') : CITIES.has(raw) ? raw : '';
-        if (name) out.audience[section][name] ??= p100(pct[1]);
+      }
+      // Chart rows (age, city, city tier, interest): the name at the left edge (the bar after it reads
+      // as junk characters), the share at the right edge.
+      const ws = (lines[i].words ?? []).filter((w) => w.bbox);
+      const edge = ws.length && imgW && (Math.min(...ws.map((w) => w.bbox.x0)) < imgW * 0.3 || Math.max(...ws.map((w) => w.bbox.x1)) > imgW * 0.75);
+      if (['age', 'city', 'tier', 'interest'].includes(section) && !sec && edge && !/笔记分析|数据概览|观众分析|内容分析|^\d{1,2}:\d{2}/.test(tx)) {
+        const raw = ws.filter((w) => w.bbox.x1 < imgW * 0.26 && (w.confidence ?? 100) >= 50).map((w) => w.text).join('');
+        const value = pct && Number(pct[1]) <= 100 ? p100(pct[1]) : null;
+        const name = section === 'age' ? AGES.find((x) => tx.startsWith(x)) ?? '' : rowName(raw, section);
+        rows.push({ sec: section, img, y0: Math.min(...ws.map((w) => w.bbox.y0)), y1: Math.max(...ws.map((w) => w.bbox.y1)), name, value });
       }
     });
   }
@@ -220,15 +263,15 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
     if (common.length >= Math.min(title.length, c.length) * 0.7) title = common;
   }
   if (title) out.title = title.replace(/\s*\|+\s*/g, ' | ').replace(/\s+/g, ' ').trim();
+  out.audience.city = audienceFromRows(rows, 'city');
+  out.audience.interest = audienceFromRows(rows, 'interest');
+  out.rows = rows;
   // An age share read without its "%": kept only when it is the one missing and the others leave exactly it.
   const ageMissing = AGES.filter((a) => !isNum(out.audience.age[a]));
   if (ageMissing.length === 1 && isNum(ageLoose[ageMissing[0]]) && Object.keys(out.audience.age).length >= 3) {
     const rest = 1 - Object.values(out.audience.age).reduce((x, y) => x + y, 0);
     if (Math.abs(rest - ageLoose[ageMissing[0]]) <= 0.011) out.audience.age[ageMissing[0]] = ageLoose[ageMissing[0]];
   }
-  // Interests are listed from the largest share down: a share smaller than one listed below it was misread.
-  const ints = Object.entries(out.audience.interest);
-  out.audience.interest = Object.fromEntries(ints.filter(([, v], i) => !ints.slice(i + 1).some(([, w]) => w > v)));
   out.ai = aiTexts(linesPerImage);
   // Total followers, when a profile / creator-center screenshot is among them.
   const fans = followerCount(linesPerImage);

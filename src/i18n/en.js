@@ -2088,4 +2088,6 @@ export default {
   "fb.do.imgDepth": "See whether similar shots come one after another. Alternate kinds of scenes (scenery, food, people) and drop less important images if there are many.",
   "fb.check.imgOpening": "Compare the next 图文's 5秒完播率 at the same stage.",
   "fb.check.imgDepth": "Compare the next 图文's average watch time and completion at the same stage. Note the number of images too: it changes the time.",
+  "ocr.reread": "Reading missing audience names and shares again…",
+  "ocr.why.calc": "calculated from a channel's detail — tap to use it",
 };

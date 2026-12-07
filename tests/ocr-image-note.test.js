@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { noteExtras } from '../src/xhs/ocr-note.js';
-import { confirmByPeer } from '../src/xhs/ocr-parse.js';
+import { audienceFromRows } from '../src/xhs/ocr-note.js';
+import { confirmByPeer, totalsFromChannels } from '../src/xhs/ocr-parse.js';
+import { nameFromRead, shareOf } from '../src/views/xhs/ocr-reread.js';
 
 // Fictional numbers only. Lines as the OCR engine gives them (spaces between characters).
 const W = (text, x0) => ({ text, bbox: { x0, y0: 0, x1: x0 + 40 * text.length, y1: 30 }, confidence: 95 });
@@ -44,5 +46,51 @@ describe('confirmByPeer', () => {
   it('does not fill a card that was not read, nor a different number', () => {
     expect(confirmByPeer({}, { avgWatch: { value: 20.5 } }).avgWatch).toBeUndefined();
     expect(confirmByPeer({ avgWatch: check(0.3, '30%') }, { avgWatch: { value: 20.5 } }).avgWatch.status).toBe('check');
+  });
+});
+
+describe('audience charts over several screenshots', () => {
+  it('rows above the first heading of a scrolled screenshot belong to the chart before it', () => {
+    // As on the screen: the name at the left edge, the bar, the share at the right edge (900 px wide).
+    const R = (name, pct) => line(W(name, 60), W('《', 230), W(pct, 790));
+    const first = [L('城市 分 布'), R('北京', '30%'), R('上海', '20%')];
+    const second = [R('上海', '20%'), R('广州', '10%'), L('城市 等 级'), R('二线城市', '40%'), L('兴趣 分 布'), R('美食', '15%')];
+    const e = noteExtras([first, second], { year: 2026 });
+    expect(e.audience.city).toEqual({ 北京: 0.3, 上海: 0.2, 广州: 0.1 });
+    expect(e.audience.interest).toEqual({ 美食: 0.15 });
+    expect(e.rows.find((r) => r.sec === 'tier').name).toBe('二线城市');
+  });
+
+  it('checks the largest-first order inside one screenshot, and drops a name read with two shares', () => {
+    const rows = [
+      { sec: 'city', img: 0, y0: 10, name: '北京', value: 0.05 },
+      { sec: 'city', img: 0, y0: 20, name: '上海', value: 0.2 }, // larger below: 北京 was misread
+      { sec: 'city', img: 1, y0: 5, name: '广州', value: 0.3 }, // another screenshot: not compared
+      { sec: 'city', img: 1, y0: 15, name: '上海', value: 0.2 },
+      { sec: 'city', img: 1, y0: 25, name: '深圳', value: 0.02 },
+      { sec: 'city', img: 2, y0: 5, name: '深圳', value: 0.03 },
+    ];
+    expect(audienceFromRows(rows, 'city')).toEqual({ 上海: 0.2, 广州: 0.3 });
+  });
+
+  it('second readings: known names only, shares with stray letters', () => {
+    expect(nameFromRead('海外', 'city')).toBe('海外');
+    expect(nameFromRead('每仆', 'city')).toBe('');
+    expect(nameFromRead('家 居家 装', 'interest')).toBe('家居家装');
+    expect(nameFromRead('二 线 城市', 'tier')).toBe('二线城市');
+    expect(shareOf('1M1%')).toBe(0.11);
+    expect(shareOf('48% |')).toBe(0.48);
+    expect(shareOf('48')).toBeNull();
+    expect(shareOf('48', { digitsOnly: true })).toBe(0.48);
+    expect(shareOf('120%')).toBeNull();
+  });
+});
+
+describe('totalsFromChannels', () => {
+  it('offers total views to check when the rounded share pins one number, never confirms it', () => {
+    const r = totalsFromChannels({}, { home: { views: 24, shareViews: 0.8, exposure: 300, shareExposure: 0.75 } });
+    expect(r.views).toMatchObject({ status: 'check', options: [{ candidate: 30, reason: 'calc' }] });
+    expect(r.exposure).toBeUndefined(); // 300 ÷ 74.5–75.5% is 398–402: not one number
+    expect(totalsFromChannels({ views: { status: 'ok', value: 31 } }, { home: { views: 24, shareViews: 0.8 } }).views.value).toBe(31);
   });
 });

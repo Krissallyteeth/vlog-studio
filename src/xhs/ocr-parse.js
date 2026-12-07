@@ -214,3 +214,30 @@ export function confirmByPeer(merged, peer = {}) {
   }
   return out;
 }
+
+/**
+ * 观看数 / 曝光数 of the whole note from a channel's detail block ("观看数 18 · 占总观看 60%"): offered
+ * as a candidate to check (never confirmed by itself), and only when the rounded share pins it to one
+ * whole number (18 ÷ 59.5–60.5% → 30 only). Cards already read are left alone.
+ */
+export function totalsFromChannels(merged, channels = {}) {
+  const out = { ...merged };
+  const pinned = (part, share) => {
+    if (!(part > 0) || !(share > 0) || share > 1) return null;
+    const decimals = (String(Math.round(share * 100000) / 1000).split('.')[1] ?? '').length;
+    const half = 0.5 * 10 ** -(decimals + 2);
+    const lo = Math.ceil(part / (share + half) - 1e-9);
+    const hi = Math.floor(part / Math.max(share - half, 1e-9) + 1e-9);
+    return lo === hi ? lo : null;
+  };
+  for (const [key, partKey, shareKey] of [['views', 'views', 'shareViews'], ['exposure', 'exposure', 'shareExposure']]) {
+    if (out[key]) continue;
+    for (const c of Object.values(channels ?? {})) {
+      const v = pinned(c?.[partKey], c?.[shareKey]);
+      if (v == null) continue;
+      out[key] = { status: 'check', options: [{ status: 'check', candidate: v, text: `${c[partKey]} ÷ ${Math.round(c[shareKey] * 1000) / 10}% = ${v}`, reason: 'calc', image: 0, conf: 0 }] };
+      break;
+    }
+  }
+  return out;
+}

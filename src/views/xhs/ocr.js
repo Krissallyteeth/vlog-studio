@@ -8,7 +8,7 @@ import { icon } from '../../ui/icons.js';
 import { deleteOne, getAll, putMany } from '../../xhs/db.js';
 import { fmt, parseInput, toEditText } from '../../xhs/format.js';
 import { INPUT_METRICS, METRIC } from '../../xhs/metrics.js';
-import { confirmByPeer, extractMetrics, mergeResults } from '../../xhs/ocr-parse.js';
+import { confirmByPeer, extractMetrics, mergeResults, totalsFromChannels } from '../../xhs/ocr-parse.js';
 import { metricLines, noteExtras } from '../../xhs/ocr-note.js';
 import { noteMetaHtml } from './note-meta.js';
 import { ordered } from '../../xhs/stats.js';
@@ -16,6 +16,7 @@ import { listPosts, normalizeAd, normalizePost, savePosts } from '../../xhs/stor
 import { adInWindow } from '../../xhs/ad-report.js';
 import { xhsPage } from './shell.js';
 import { FORMATS } from '../../xhs/note-format.js';
+import { refineNoteAudience } from './ocr-reread.js';
 
 /*
  * Screenshot → numbers: upload → recognise → review against the image → edit → confirm → save.
@@ -153,9 +154,17 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     }
     state.merged = mergeResults(state.images.filter((im) => im.status === 'done').map((im) => im.result));
     // Title, publish time, data cut, peer rank, sources, audience from the same screenshots.
-    state.extras = noteExtras(state.images.filter((im) => im.status === 'done' && im.lines).map((im) => im.lines));
+    const read = state.images.filter((im) => im.status === 'done' && im.lines);
+    state.extras = noteExtras(read.map((im) => im.lines));
+    // Audience rows whose name or share was not read: read again from the image (city, interest …).
+    if (state.extras.rows?.some((r) => !r.name || r.value == null)) {
+      result.innerHTML = `<p class="card text-[14px]">${esc(t('ocr.reread'))}</p>`;
+      state.rereadLog = await refineNoteAudience(state.extras, read.map((im) => im.file)).catch((err) => [`! ${err?.message ?? err}`]);
+    }
     // A card left "check" that the note's 同类 comparison sheet reads the same is confirmed.
     state.merged = confirmByPeer(state.merged, state.extras.peer);
+    // 观看数 / 曝光数 not on the screenshots: offered from a channel's detail block, to check.
+    state.merged = totalsFromChannels(state.merged, state.extras.channels);
     // Video length from the retention chart (its time marks split the video in four): the
     // average watch ratio can then be calculated.
     if (!state.merged.duration && state.extras.duration) {
@@ -188,7 +197,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       const diff = chosen != null && old != null && Math.abs(chosen - old) > 1e-9;
       return `<tr class="${status === 'check' || status === 'conflict' ? 'cf-mid' : status === 'missing' ? '' : diff ? 'cf-bad' : ''}">
         <td><b>${esc(m.zh)}</b> <span class="text-[12px] text-muted">${esc(t(`m.${m.key}`))}</span></td>
-        <td>${options.map((o) => `<button type="button" class="ocr-cand ${chosen === (o.value ?? o.candidate) ? 'is-on' : ''}" data-cand="${m.key}" data-v="${o.value ?? o.candidate}" title="${esc(t('ocr.fromImage', { n: o.image + 1, conf: Math.round(o.conf ?? 0) }))}">${esc(o.text)} <span class="text-[10px] text-muted">#${o.image + 1}${o.reason ? ` · ${esc(t(`ocr.why.${o.reason}`))}` : ''}</span></button>`).join(' ') || '<span class="text-muted">–</span>'}</td>
+        <td>${options.map((o) => `<button type="button" class="ocr-cand ${chosen === (o.value ?? o.candidate) ? 'is-on' : ''}" data-cand="${m.key}" data-v="${o.value ?? o.candidate}" title="${esc(t('ocr.fromImage', { n: o.image + 1, conf: Math.round(o.conf ?? 0) }))}">${esc(o.text)} <span class="text-[10px] text-muted">${o.reason === 'calc' ? '' : `#${o.image + 1}`}${o.reason ? `${o.reason === 'calc' ? '' : ' · '}${esc(t(`ocr.why.${o.reason}`))}` : ''}</span></button>`).join(' ') || '<span class="text-muted">–</span>'}</td>
         <td><input class="input !h-9 !w-28 text-right tabular-nums" data-val="${m.key}" value="${esc(chosen == null ? '' : toEditText(m.key, chosen))}" placeholder="${status === 'missing' ? '' : esc(t('ocr.needCheck'))}" />${m.kind === 'pct' ? ' %' : ''}</td>
         <td class="num">${esc(fmt(m.key, old))}</td>
         <td>${esc(t(`ocr.st.${status === 'ok' && diff ? 'diff' : status}`))}</td></tr>`;
@@ -363,7 +372,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     if (e.target.closest('#ocr-run')) return run();
     if (e.target.closest('#ocr-save')) return save();
     if (e.target.closest('#ocr-text')) {
-      return openSheet({ title: t('ocr.showText'), body: `<pre class="max-h-[60vh] overflow-auto whitespace-pre-wrap text-[12px]">${esc(state.images.map((im, i) => `#${i + 1}\n${im.text ?? ''}`).join('\n\n'))}</pre>` });
+      return openSheet({ title: t('ocr.showText'), body: `<pre class="max-h-[60vh] overflow-auto whitespace-pre-wrap text-[12px]">${esc([...state.images.map((im, i) => `#${i + 1}\n${im.text ?? ''}`), ...(state.rereadLog?.length ? [`[second reading]\n${state.rereadLog.join('\n')}`] : [])].join('\n\n'))}</pre>` });
     }
     const viewShot = e.target.closest('[data-shot]');
     if (viewShot) {

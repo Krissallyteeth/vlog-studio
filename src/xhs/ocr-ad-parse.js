@@ -456,7 +456,8 @@ export function markMismatch(f) {
 
 /** True when an audience label is one of the known names of its chart. */
 /** Every character the known names of a chart use: a reading limited to them cannot drift to look-alikes. */
-export const nameChars = (section) => [...new Set((section === 'city' ? PROVINCES : section === 'interest' ? INTERESTS : []).join(''))].join('');
+export const nameChars = (section, vocab = null) => [...new Set((vocab ?? (section === 'city' ? PROVINCES : section === 'interest' ? INTERESTS : [])).join(''))].join('');
+export { INTERESTS };
 
 export const knownName = (name, section) => (section === 'city' ? PROVINCES : section === 'interest' ? INTERESTS : []).includes(name);
 
@@ -464,8 +465,9 @@ export const knownName = (name, section) => (section === 'city' ? PROVINCES : se
 export const nameOf = (raw, section) => nameGuess(raw, section).name;
 
 /** { name, sure }: on a tie the more common name (earlier in the list) is offered, not trusted. */
-export function nameGuess(raw, section) {
-  const vocab = section === 'city' ? PROVINCES : section === 'interest' ? INTERESTS : null;
+export function nameGuess(raw, section, names = null) {
+  // `names`: another chart's own list (a note's audience uses cities and city tiers, not provinces).
+  const vocab = names ?? (section === 'city' ? PROVINCES : section === 'interest' ? INTERESTS : null);
   const t = String(raw ?? '').replace(/[^\u4e00-\u9fff]/g, '');
   if (!vocab || !t) return { name: '', sure: false };
   const exact = [...vocab].sort((a, b) => b.length - a.length).find((v) => t.includes(v)); // "体育运动" before "运动"
