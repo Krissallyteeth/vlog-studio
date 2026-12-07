@@ -26,6 +26,7 @@ import { regionOptions } from './operating-insights.js';
 import { relativeNote, xhsPage } from './shell.js';
 import { FORMATS, hasMetric, isImage } from '../../xhs/note-format.js';
 import { imageMedians } from '../../xhs/format-compare.js';
+import { bindFormatPicker, formatPickerHtml, formatView, inView } from './format-view.js';
 
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
@@ -37,10 +38,13 @@ const FROM_LIST = ['xhs-post', 'xhs-ocr'];
 export async function renderContents({ isCurrent, previous, keepY }) {
   const [posts, baseline, projects] = await Promise.all([listPosts(), activeBaseline(), listProjects()]);
   if (!isCurrent()) return null;
-  const list = ordered(posts).reverse();
+  // Same [전체 | 영상 | 图文] switch as the dashboard (shown once a 图文 exists, choice shared).
+  const view = formatView(posts);
+  const list = ordered(posts).filter(inView(view)).reverse();
+  const picker = formatPickerHtml(posts, view);
   const projectName = (id) => projects.find((p) => p.id === id)?.name ?? '';
   const keys = ['views', 'ctr', 'retain5s', 'completion'];
-  // 图文 has no watch metrics; its colours would need the video baseline, so it shows none.
+  // A 图文 card shows its own numbers uncoloured: colours here would need the video baseline.
   const imageKeys = ['views', 'ctr', 'interactionRate', 'favorites'];
   const cardKeys = (p) => (isImage(p) ? imageKeys : keys);
   const cardClass = (p, k) => (isImage(p) ? 'bg-surface-2' : CF[judge(k, stage(p)[k], baseline?.medians[k], p.validity)] ?? 'bg-surface-2');
@@ -53,8 +57,8 @@ export async function renderContents({ isCurrent, previous, keepY }) {
     title: t('cont.title'),
     sub: t('cont.sub'),
     actions: `<a href="#/ocr/new" class="btn btn-primary btn-sm">${icon('scan', 'size-4')}${esc(t('cont.addByShot'))}</a><a href="#/data/posts" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('nav.data'))}</a>`,
-    body: list.length
-      ? `<ul class="flex flex-col gap-2.5">${list
+    body: posts.length
+      ? `${picker ? `<div class="mb-3">${picker}</div>` : ''}${list.length ? '' : `<p class="card text-[14px] text-muted">${esc(t('nf.listEmpty'))}</p>`}<ul class="flex flex-col gap-2.5">${list
           .map(
             (p) => `<li><a class="card block" href="#/c/${encodeURIComponent(p.id)}">
           <div class="flex items-center justify-between gap-2 text-[12px] text-muted"><span class="tabular-nums">${esc(p.date)} ${esc(p.time)} · No.${p.no ?? ''}${p.contentType ? ` · ${esc(p.contentType)}` : ''}</span><span class="flex gap-1">${isImage(p) ? `<span class="badge bg-surface-2">${esc(t('nf.image'))}</span>` : ''}<span class="badge ${p.validity === '유효' ? 'cf-good' : 'cf-mid'}">${esc(p.validity)}</span></span></div>
@@ -66,6 +70,7 @@ export async function renderContents({ isCurrent, previous, keepY }) {
           .join('')}</ul><div class="mt-3">${relativeNote()}</div>`
       : `<div class="empty card"><div class="empty-icon">${icon('list', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><a href="#/import" class="btn btn-primary mt-4">${esc(t('data.import'))}</a></div>`,
   });
+  bindFormatPicker(root, () => navigate('/contents', { replace: true }));
   settleScroll({ keepY }, FROM_LIST.includes(previous?.kind) ? contentsY : 0);
   return {
     kind: 'xhs-contents',

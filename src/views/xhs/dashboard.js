@@ -20,8 +20,11 @@ import { operatingInsightsHtml } from './operating-insights.js';
 import { bindTypeTable, typeTableHtml } from './type-table.js';
 import { bindLearning, learningCardHtml, loadLearning, updateLearningLog } from './learning.js';
 import { learnModel } from '../../xhs/learning.js';
-import { isVideo } from '../../xhs/note-format.js';
+import { isImage, isVideo } from '../../xhs/note-format.js';
 import { bindFormatCompare, formatCompareHtml } from './format-compare.js';
+import { imageMedians } from '../../xhs/format-compare.js';
+import { imageOverview } from '../../xhs/image-stats.js';
+import { bindFormatPicker, formatPickerHtml, formatView } from './format-view.js';
 
 const CHARTS = [
   { key: 'views' },
@@ -31,28 +34,36 @@ const CHARTS = [
   { key: 'avgWatchRatio' },
   { key: 'completion' },
 ];
+// 图文 charts: the watch metrics a 图文 has (slideshow playback), no 2-second exit or watch ratio.
+const IMAGE_CHARTS = ['views', 'ctr', 'retain5s', 'avgWatch', 'interactionRate'];
+const VIDEO_RECENT = ['views', 'ctr', 'exit2s', 'retain5s', 'completion'];
+const IMAGE_RECENT = ['views', 'ctr', 'retain5s', 'interactionRate', 'favorites'];
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
 export async function renderDashboard({ isCurrent, keepY }) {
   const [all, income, baseline, settings, learning] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning()]);
-  // Every analysis below is the video track; 图文 posts are compared in their own card and on
-  // their own pages. Account totals (posts, followers, money) count both formats.
+  // Three views (switch shown once a 图文 exists): 영상 = the video track (every analysis built on
+  // the fixed baseline), 图文 = 图文 against earlier 图文, 전체 = account totals and the two formats
+  // side by side. Totals (posts, followers, ad money) follow the chosen view.
+  const view = formatView(all);
   const posts = all.filter(isVideo);
-  const images = all.length - posts.length;
+  const imgs = all.filter(isImage);
+  const shown = view === 'all' ? all : view === 'image' ? imgs : posts;
   const model = learnModel(posts, baseline, learning, { experiments: settings.experiments });
   const learnLog = all.length ? await updateLearningLog(model, learning) : learning.log;
   if (!isCurrent()) return null;
-  const list = ordered(posts);
+  const list = ordered(shown); // the charts' points
   const valid = validPosts(posts);
   const crit = criteria(posts, baseline, settings);
   const recent = crit.recent;
   const rViews = recent.length ? median(recent.map((p) => stage(p).views)) : null;
   const rCtr = recent.length ? median(recent.map((p) => stage(p).ctr)) : null;
   const impViews = relDiff(rViews, baseline?.medians.views, 1);
-  const followersD1 = all.reduce((s, p) => s + (stage(p).newFollowers ?? 0), 0);
-  const withFans = ordered(all).filter((p) => typeof p.followers === 'number');
+  const followersD1 = shown.reduce((s, p) => s + (stage(p).newFollowers ?? 0), 0);
+  const withFans = ordered(shown).filter((p) => typeof p.followers === 'number');
   const fanGrowth = withFans.length > 1 ? withFans.at(-1).followers - withFans[0].followers : null;
-  const ads = adTotals(all);
+  const ads = adTotals(shown);
+  const imgOv = view === 'image' ? imageOverview(all, 'd1') : null;
   const cash = income.reduce((s, x) => s + (x.cashKRW ?? 0), 0);
   const inKind = income.reduce((s, x) => s + (x.inKindKRW ?? 0), 0);
 
@@ -75,7 +86,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const opsLines = () =>
     opsConclusion(brief).map((c) => (c.key === 'fix' ? t('ops.c.fix', { m: t(`m.${c.metric}`), act: t(`ops.c.act.${c.metric}`) }) : t(`ops.c.${c.key}`, c.vars ?? {})));
   // Ad decisions: posts waiting for one, and how following (or not) the advice turned out.
-  const rec = adviceRecord(all, baseline); // ad advice compares each post with its own format
+  const rec = adviceRecord(shown, baseline); // ad advice compares each post with its own format
   const adviceCard = () => {
     const pend = rec.pending.slice(-3).reverse();
     const line = (g, k) => (g.n ? `<li>${esc(t(k, { n: g.measured ?? g.n, cost: g.cost == null ? '–' : yuan(g.cost), good: g.good }))}</li>` : '');
@@ -114,6 +125,89 @@ export async function renderDashboard({ isCurrent, keepY }) {
   };
   const kpi = (label, value, sub = '', cls = '') => `<div class="kpi ${cls}"><p class="kpi-label">${esc(label)}</p><p class="kpi-value">${esc(value)}</p>${sub ? `<p class="text-[11px] opacity-75">${esc(sub)}</p>` : ''}</div>`;
   const empty = !all.length;
+  const pct = (v) => (v == null ? '–' : `${(v * 100).toFixed(2)}%`);
+  const trendCls = (v) => (v == null ? '' : v > 0.2 ? 'cf-good' : v < -0.2 ? 'cf-bad' : 'cf-mid');
+  const followersKpi = kpi(t('dash.k.followers'), `+${followersD1}`, fanGrowth == null ? '' : t('dash.k.followersSub', { n: fanGrowth >= 0 ? `+${fanGrowth}` : fanGrowth }));
+  const adsKpi = kpi(t('dash.k.ads'), yuan(ads.spend) || '0元', t('dash.k.adsSub', { credit: yuan(ads.credit) || '0元', n: ads.unconfirmed }));
+  const cashKpi = kpi(t('dash.k.cash'), won(cash) || won(0), t('dash.k.cashSub', { v: won(inKind) || won(0) }));
+  const kpis = {
+    video: () => [
+      kpi(t(imgs.length ? 'nf.k.videoPosts' : 'dash.k.posts'), String(posts.length), t('dash.k.postsSub', { ad: crit.adMixedCount, unknown: crit.unknownCount })),
+      kpi(t('dash.k.valid'), String(valid.length)),
+      kpi(t('dash.k.rViews'), rViews == null ? '–' : fmt('views', rViews), t('dash.k.recentSub')),
+      kpi(t('dash.k.rCtr'), rCtr == null ? '–' : fmt('ctr', rCtr), t('dash.k.recentSub')),
+      kpi(t('dash.k.imp'), impViews == null ? '–' : signedPct(impViews), t('dash.k.impSub', { v: baseline?.version ?? '–' }), trendCls(impViews)),
+      followersKpi,
+      adsKpi,
+      cashKpi,
+    ],
+    image: () => [
+      kpi(t('nf.k.posts'), String(imgs.length), t('nf.k.postsSub', { n: imgOv.usable })),
+      kpi(t('nf.k.rViews'), imgOv.recent.views == null ? '–' : fmt('views', imgOv.recent.views), t('nf.k.recentSub', { n: imgOv.recentCount })),
+      kpi(t('nf.k.rCtr'), imgOv.recent.ctr == null ? '–' : fmt('ctr', imgOv.recent.ctr), t('nf.k.recentSub', { n: imgOv.recentCount })),
+      kpi(t('nf.k.rSave'), pct(imgOv.recent.saveRate), t('nf.k.recentSub', { n: imgOv.recentCount })),
+      kpi(t('nf.k.trend'), imgOv.trend == null ? '–' : signedPct(imgOv.trend), t('nf.k.trendSub', { n: imgOv.usable }), trendCls(imgOv.trend)),
+      followersKpi,
+      adsKpi,
+    ],
+    all: () => [kpi(t('dash.k.posts'), String(all.length), t('nf.k.split', { video: posts.length, image: imgs.length })), followersKpi, adsKpi, cashKpi],
+  };
+  // Charts of the chosen view. 전체 has only the account charts (followers), since a 图文 and a
+  // video point on one line of 封面点击率 would not mean the same thing.
+  const chartKeys = view === 'video' ? CHARTS.map((c) => c.key) : view === 'image' ? IMAGE_CHARTS : [];
+  const chartCard = (k) => `<section class="card"><h3 class="text-[14px] font-semibold">${esc(METRIC[k].zh)} <span class="font-normal text-muted">${esc(t(`m.${k}`))}${METRIC[k].dir < 0 ? ` · ${esc(t('dash.lowerBetter'))}` : ''}</span></h3><div class="mt-2" data-chart="${k}"></div></section>`;
+  // Latest five of the view. Colours: a video against the fixed baseline, a 图文 against the 图文
+  // posted before it (from two of them), and none in 전체 for a 图文.
+  const recentCard = () => {
+    const keys = view === 'image' ? IMAGE_RECENT : VIDEO_RECENT;
+    const refOf = (p) => (isImage(p) ? (view === 'image' ? imageMedians(all, p, 'd1').medians : {}) : baseline?.medians ?? {});
+    const rows = ordered(shown).slice(-5).reverse();
+    const head = view === 'image' ? 'nf.recent5' : 'dash.recent5';
+    return `<section class="card">
+            <div class="flex items-center justify-between"><h3 class="text-[15px] font-semibold">${esc(t(head))}</h3><a class="link-btn text-[13px]" href="#/data/posts">${esc(t('dash.all'))}</a></div>
+            <div class="table-scroll mt-2"><table class="xtable"><thead><tr><th class="col-title">${esc(t('xg.title'))}</th>${keys.map((k) => `<th class="num" data-m="${k === 'views' ? 'key' : 'inline'}">${esc(METRIC[k].zh)}</th>`).join('')}</tr></thead>
+            <tbody>${rows
+              .map((p) => {
+                const ref = refOf(p);
+                const badges = `${view === 'all' && isImage(p) ? ` <span class="badge bg-surface-2">${esc(t('nf.image'))}</span>` : ''}${p.validity === '광고혼입' ? ` <span class="badge cf-mid">${esc(t('xg.admixed'))}</span>` : ''}`;
+                return `<tr class="cursor-pointer" data-goto="${esc(p.id)}"><td class="col-title"><span class="font-medium">${esc(p.title)}</span>${badges}<span class="block text-[11px] text-muted">${esc(p.date)}</span></td>${keys
+                  .map((k) => `<td class="num ${CF[judge(k, stage(p)[k], ref[k], p.validity)] ?? ''}">${esc(fmt(k, stage(p)[k]))}</td>`)
+                  .join('')}</tr>`;
+              })
+              .join('')}</tbody></table></div>
+            <p class="mt-2 text-[12px] text-muted">${esc(t(view === 'image' ? 'nf.recentNote' : 'dash.clickRow'))}</p>
+          </section>`;
+  };
+  // 图文 view: the best 图文 on each metric, among 图文 only.
+  const bestCard = () => {
+    const val = (k, v) => (['saveRate', 'shareRate', 'followRate'].includes(k) ? pct(v) : fmt(k, v));
+    const name = (k) => (['saveRate', 'shareRate', 'followRate'].includes(k) ? t(`fn.m.${k}`) : METRIC[k].zh);
+    const lines = imgOv.best.map((b) => `<li class="text-[13px]">${emph(t('nf.best.line', { m: name(b.key), title: b.post.title || t('xg.untitled'), v: val(b.key, b.value), med: val(b.key, b.med) }))}</li>`);
+    return `<section class="card" id="image-best"><h3 class="text-[15px] font-semibold">${esc(t('nf.best.title'))}</h3>
+      ${lines.length ? `<ul class="mt-2 flex flex-col gap-1.5">${lines.join('')}</ul>` : `<p class="mt-2 text-[13px] text-muted">${esc(t('nf.best.few', { n: imgOv.usable }))}</p>`}
+      <p class="mt-2 text-[12px] text-muted">${esc(t('nf.best.note'))}</p></section>`;
+  };
+  const aside = {
+    video: () => `${adviceCard()}
+          ${expCard()}
+          <section class="card" id="ops-brief"><h3 class="text-[15px] font-semibold">${esc(t('ops.title'))}</h3>
+            ${conclusion(opsLines())}
+            ${insightList('ops', brief, { empty: t('ops.none') })}
+            ${operatingInsightsHtml(posts, baseline)}
+            <p class="mt-2 text-[12px] text-muted">${esc(t('ops.note'))}</p></section>
+          ${recentCard()}
+          ${typeTableHtml(posts)}
+          ${learningCardHtml(model, learnLog)}
+          ${longTermHtml(posts, baseline, crit)}`,
+    image: () => `${bestCard()}
+          ${recentCard()}
+          ${formatCompareHtml(all)}
+          ${adviceCard()}`,
+    all: () => `${formatCompareHtml(all)}
+          ${recentCard()}
+          ${adviceCard()}`,
+  };
+  const picker = formatPickerHtml(all, view);
 
   const root = xhsPage({
     nav: 'xhs',
@@ -124,51 +218,21 @@ export async function renderDashboard({ isCurrent, keepY }) {
     body: empty
       ? `<div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
       : `
+      ${picker ? `<div class="mb-3 flex flex-wrap items-center gap-2" id="format-view">${picker}<p class="text-[12px] text-muted">${esc(t(`nf.viewNote.${view}`))}</p></div>` : ''}
       <div class="kpi-grid">
-        ${kpi(t('dash.k.posts'), String(all.length), [t('dash.k.postsSub', { ad: crit.adMixedCount, unknown: crit.unknownCount }), images ? t('nf.kpi', { n: images }) : ''].filter(Boolean).join(' · '))}
-        ${kpi(t('dash.k.valid'), String(valid.length))}
-        ${kpi(t('dash.k.rViews'), rViews == null ? '–' : fmt('views', rViews), t('dash.k.recentSub'))}
-        ${kpi(t('dash.k.rCtr'), rCtr == null ? '–' : fmt('ctr', rCtr), t('dash.k.recentSub'))}
-        ${kpi(t('dash.k.imp'), impViews == null ? '–' : signedPct(impViews), t('dash.k.impSub', { v: baseline?.version ?? '–' }), impViews == null ? '' : impViews > 0.2 ? 'cf-good' : impViews < -0.2 ? 'cf-bad' : 'cf-mid')}
-        ${kpi(t('dash.k.followers'), `+${followersD1}`, fanGrowth == null ? '' : t('dash.k.followersSub', { n: fanGrowth >= 0 ? `+${fanGrowth}` : fanGrowth }))}
-        ${kpi(t('dash.k.ads'), yuan(ads.spend) || '0元', t('dash.k.adsSub', { credit: yuan(ads.credit) || '0元', n: ads.unconfirmed }))}
-        ${kpi(t('dash.k.cash'), won(cash) || won(0), t('dash.k.cashSub', { v: won(inKind) || won(0) }))}
+        ${kpis[view]().join('')}
       </div>
       <div class="mt-2 flex flex-wrap items-center justify-between gap-2">${relativeNote()}${chartLegend()}</div>
 
       <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
         <div class="grid min-w-0 grid-cols-1 content-start gap-3 md:grid-cols-2">
           <div class="flex flex-wrap items-center gap-2 md:col-span-2"><div class="segmented segmented-2 !w-auto" role="tablist" aria-label="${esc(t('dash.stagePick'))}">${['d1', 'd2'].map((w) => `<button type="button" role="tab" class="seg px-4" data-chart-stage="${w}">${w === 'd1' ? 'D+1' : 'D+2'}</button>`).join('')}</div><p class="text-[12px] text-muted" id="chart-stage-note"></p></div>
-          ${CHARTS.map((c) => `<section class="card"><h3 class="text-[14px] font-semibold">${esc(METRIC[c.key].zh)} <span class="font-normal text-muted">${esc(t(`m.${c.key}`))}${METRIC[c.key].dir < 0 ? ` · ${esc(t('dash.lowerBetter'))}` : ''}</span></h3><div class="mt-2" data-chart="${c.key}"></div></section>`).join('')}
+          ${chartKeys.map(chartCard).join('')}
           <section class="card"><h3 class="text-[14px] font-semibold">粉丝 <span class="font-normal text-muted">${esc(t('dash.fans'))}</span></h3><div class="mt-2" data-chart="followers"></div></section>
           <section class="card"><h3 class="text-[14px] font-semibold">涨粉丝 <span class="font-normal text-muted">${esc(t('dash.newFans'))}</span></h3><div class="mt-2" data-chart="newFollowers"></div></section>
         </div>
         <aside class="flex min-w-0 flex-col gap-4">
-          ${adviceCard()}
-          ${expCard()}
-          <section class="card" id="ops-brief"><h3 class="text-[15px] font-semibold">${esc(t('ops.title'))}</h3>
-            ${conclusion(opsLines())}
-            ${insightList('ops', brief, { empty: t('ops.none') })}
-            ${operatingInsightsHtml(posts, baseline)}
-            <p class="mt-2 text-[12px] text-muted">${esc(t('ops.note'))}</p></section>
-          <section class="card">
-            <div class="flex items-center justify-between"><h3 class="text-[15px] font-semibold">${esc(t('dash.recent5'))}</h3><a class="link-btn text-[13px]" href="#/data/posts">${esc(t('dash.all'))}</a></div>
-            <div class="table-scroll mt-2"><table class="xtable"><thead><tr><th class="col-title">${esc(t('xg.title'))}</th>${['views', 'ctr', 'exit2s', 'retain5s', 'completion'].map((k) => `<th class="num" data-m="${k === 'views' ? 'key' : 'inline'}">${esc(METRIC[k].zh)}</th>`).join('')}</tr></thead>
-            <tbody>${list
-              .slice(-5)
-              .reverse()
-              .map(
-                (p) => `<tr class="cursor-pointer" data-goto="${esc(p.id)}"><td class="col-title"><span class="font-medium">${esc(p.title)}</span>${p.validity === '광고혼입' ? ` <span class="badge cf-mid">${esc(t('xg.admixed'))}</span>` : ''}<span class="block text-[11px] text-muted">${esc(p.date)}</span></td>${['views', 'ctr', 'exit2s', 'retain5s', 'completion']
-                  .map((k) => `<td class="num ${CF[judge(k, stage(p)[k], baseline?.medians[k], p.validity)] ?? ''}">${esc(fmt(k, stage(p)[k]))}</td>`)
-                  .join('')}</tr>`,
-              )
-              .join('')}</tbody></table></div>
-            <p class="mt-2 text-[12px] text-muted">${esc(t('dash.clickRow'))}</p>
-          </section>
-          ${formatCompareHtml(all)}
-          ${typeTableHtml(posts)}
-          ${learningCardHtml(model, learnLog)}
-          ${longTermHtml(posts, baseline, crit)}
+          ${aside[view]()}
         </aside>
       </div>
       <section id="ad-analysis" class="mt-8"><h2 class="text-[20px] font-bold">${esc(t('adr.section'))}</h2>
@@ -194,10 +258,12 @@ export async function renderDashboard({ isCurrent, keepY }) {
           return { y: stage(p, which)[key], y2: ad && natural[key] ? w[natural[key]] : null, admixed: ad, label: `#${p.no ?? ''}`, title: p.title, date: p.date, note: adNote(p) };
         });
       // D+2 has no fixed baseline: its reference is the median of the posts without ads by then.
-      const ref = (key) => (which === 'd1' ? baseline?.medians[key] ?? null : median(list.filter((p) => !withAd(p)).map((p) => stage(p, 'd2')[key]).filter((v) => typeof v === 'number')));
-      const refLabel = which === 'd1' ? `V${baseline?.version ?? ''}` : t('dash.d2Median');
-      for (const c of CHARTS) {
-        lineChart($(`[data-chart="${c.key}"]`, root), { points: points(c.key), baseline: ref(c.key), baselineLabel: refLabel, format: (v) => fmt(c.key, v), title: METRIC[c.key].zh });
+      // A 图文 never has the video baseline: the median of my valid 图文 without ads (from two).
+      const imgRef = view === 'image' ? imageOverview(all, which).medians : null;
+      const ref = (key) => (imgRef ? imgRef[key] : which === 'd1' ? baseline?.medians[key] ?? null : median(list.filter((p) => !withAd(p)).map((p) => stage(p, 'd2')[key]).filter((v) => typeof v === 'number')));
+      const refLabel = imgRef ? t('nf.chartRef') : which === 'd1' ? `V${baseline?.version ?? ''}` : t('dash.d2Median');
+      for (const k of chartKeys) {
+        lineChart($(`[data-chart="${k}"]`, root), { points: points(k), baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
       }
       lineChart($('[data-chart="followers"]', root), { points: list.map((p) => ({ y: p.followers, admixed: withAd(p), label: `#${p.no ?? ''}`, title: p.title, date: p.date })), format: (v) => Math.round(v).toLocaleString('en-US'), title: '粉丝' });
       lineChart($('[data-chart="newFollowers"]', root), { points: points('newFollowers'), format: (v) => String(Math.round(v * 10) / 10), title: '涨粉丝' });
@@ -221,9 +287,10 @@ export async function renderDashboard({ isCurrent, keepY }) {
     });
   }
   if (!empty) analysis.bind(root);
-  if (!empty) bindTypeTable(root, posts, settings);
-  if (!empty) bindFormatCompare(root, all);
-  if (!empty) bindLearning(root);
+  if (!empty && view === 'video') bindTypeTable(root, posts, settings);
+  if (!empty && view === 'video') bindLearning(root);
+  if (!empty && view !== 'video') bindFormatCompare(root, all);
+  if (!empty) bindFormatPicker(root, () => navigate('/xhs', { replace: true }));
   // Opened from Data → 광고기록 "see the analysis": go to that section.
   try {
     const to = sessionStorage.getItem('xhs-scroll');

@@ -170,3 +170,46 @@ describe('ad advice by format', () => {
     expect(isImage(post)).toBe(true);
   });
 });
+
+describe('图文 view of the dashboard', () => {
+  it('measures 图文 against 图文 only: medians from two, best post from three', async () => {
+    const { imageOverview } = await import('../src/xhs/image-stats.js');
+    const one = imageOverview([video(1), image(2)]);
+    expect(one).toMatchObject({ count: 1, usable: 1, ready: false, best: [] });
+    expect(one.medians.views).toBeNull();
+    expect(one.recent.views).toBe(120);
+
+    const ad = image(9, {}, { ads: [{ stage: 'D', spend: 30 }] });
+    const r = imageOverview([video(1, { views: 9999 }), image(2, { views: 100 }), image(3, { views: 300 }), image(4, { views: 200 }), ad]);
+    expect(r).toMatchObject({ count: 4, usable: 3, ready: true, reliable: true, trend: null });
+    expect(r.medians.views).toBe(200);
+    expect(r.best.find((b) => b.key === 'views')).toMatchObject({ value: 300, med: 200, rel: 0.5 });
+    expect(r.best.find((b) => b.key === 'views').post.id).toBe('i3');
+  });
+
+  it('compares the latest five with all 图文 once there are six', async () => {
+    const { imageOverview } = await import('../src/xhs/image-stats.js');
+    const posts = [100, 100, 100, 200, 200, 200].map((v, k) => image(k + 1, { views: v }));
+    const r = imageOverview(posts);
+    expect(r.recentCount).toBe(5);
+    expect(r.recent.views).toBe(200);
+    expect(r.medians.views).toBe(150);
+    expect(r.trend).toBeCloseTo(1 / 3);
+  });
+
+  it('the switch filters by format and stays on video without any 图文', async () => {
+    const { formatView, inView, formatPickerHtml } = await import('../src/views/xhs/format-view.js');
+    const posts = [video(1), image(2)];
+    expect(posts.filter(inView('image')).map((p) => p.id)).toEqual(['i2']);
+    expect(posts.filter(inView('video')).map((p) => p.id)).toEqual(['v1']);
+    expect(posts.filter(inView('all'))).toHaveLength(2);
+    expect(formatView([video(1)])).toBe('video');
+    expect(formatPickerHtml([video(1)], 'video')).toBe('');
+    for (const lang of ['ko', 'en', 'zh']) {
+      applyLang(lang);
+      const html = formatPickerHtml(posts, 'image');
+      expect(html).toContain('data-format-view="all"');
+      expect(html).not.toMatch(/nf\./);
+    }
+  });
+});
