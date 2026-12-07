@@ -58,7 +58,7 @@ export function funnelValues(post, which = 'd1') {
 export function funnelReference(posts, baseline, which = 'd1') {
   if (!baseline) return null;
   const ids = new Set(baseline.postIds ?? []);
-  const group = posts.filter((p) => ids.has(p.id));
+  const group = posts.filter((p) => ids.has(p.id) && (which !== 'd2' || windowOf(p).group === 'organic'));
   const vals = (k) => group.map((p) => funnelValues(p, which)[k]).filter(isNum);
   const medians = {};
   const counts = {};
@@ -136,7 +136,7 @@ function checksFor(step, post) {
  */
 export function postFunnel(post, posts, baseline, which = 'd1', model = null) {
   if (isImage(post)) return imageFunnel(post, posts, which);
-  const ref = funnelReference(posts, baseline, which);
+  const ref = funnelReference(which === 'd2' ? posts.filter((p) => p.id !== post.id && p.date <= post.date) : posts, baseline, which);
   const values = funnelValues(post, which);
   const hasValues = STEPS.some((s) => s.metrics.some((k) => isNum(values[k])));
   const ads = adInWindow(post, which);

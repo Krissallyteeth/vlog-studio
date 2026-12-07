@@ -153,6 +153,11 @@ export const DEAR = 1.3; // ≥ 130%
 export function postAdContext(post, posts, baseline, model = null) {
   const recent = applies(model, 'ads') || (!!model && !model.ads?.locked && model.ads?.recency);
   const which = isNum(stage(post, 'd2').views) ? 'd2' : isNum(stage(post, 'd1').views) ? 'd1' : null;
+  const quoteDay = [...(post.adQuotes ?? [])].reverse().find((q) => !q.goal || goalType(q.goal) === 'follow')?.capturedAt?.slice(0,10);
+  const cutoff = quoteDay || post.date;
+  posts = posts.filter((p) => p.id !== post.id && p.date && p.date < cutoff && noteFormat(p) === noteFormat(post))
+    .map((p) => ({ ...p, ads: (p.ads ?? []).filter((ad) => ad.start && ad.start.slice(0,10) < cutoff &&
+      !ad.pending && (!ad.end || ad.end.slice(0,10) < cutoff) && !(ad.noteCount > 1)) }));
   const all = followHistory(posts, { recent });
   const out = { which, all, similar: null, history: all, advice: null, funnel: null, quote: null, comments: [], recent };
   // Without views yet: no verdict, no "posts like this one"; the quote is still compared with all orders.
@@ -186,7 +191,7 @@ export function postAdContext(post, posts, baseline, model = null) {
     c.push({ key: r <= CHEAP ? 'similarCheap' : r >= DEAR ? 'similarDear' : 'similarSame', tone: r <= CHEAP ? 'good' : r >= DEAR ? 'warn' : 'info', vars: { cost: out.similar.cost.median, all: all.cost.median, n: out.similar.n, side: out.similar.high ? 'high' : 'low', stage: which === 'd2' ? 'D+2' : 'D+1' } });
   } else if (all.n && which) c.push({ key: 'similarFew', tone: 'info', vars: { n: out.similar?.n ?? 0, min: MIN_SIMILAR } });
   // 2. The platform's quote for this post (latest one), against my costs and my simulator.
-  const q = [...(post.adQuotes ?? [])].reverse().find((x) => x.estimate && isNum(x.pay) && x.pay > 0);
+  const q = [...(post.adQuotes ?? [])].reverse().find((x) => (!x.goal || goalType(x.goal) === 'follow') && x.estimate && isNum(x.pay) && x.pay > 0);
   if (q && out.history?.rate) {
     const mid = (q.estimate[0] + q.estimate[1]) / 2;
     const quoteCost = mid > 0 ? q.pay / mid : null;

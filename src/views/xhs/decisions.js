@@ -25,9 +25,9 @@ export function decisionHtml(d, compact = false) {
     </li>`).join('');
   return `<div class="text-[14px] leading-relaxed" data-final-ad>
     <p class="flex flex-wrap items-center gap-2"><strong>${msg('action')}</strong>${badge(d.action,actionLabel(d))}</p>
-    <p class="mt-1">${why}</p>
-    ${d.range && !compact ? `<p class="mt-1 text-[13px]">${msg('range',{ n:d.n,lo:d.range[0],hi:d.range[1],cap:cash(d.ceiling),min:d.minResult })}${ref(d.n)} ${d.credit ? msg('credit',{cash:cash(d.credit)}) : ''}</p>` : ''}
-    ${orders && !compact ? `<div class="mt-3 text-[13px]"><strong>${msg('record')}</strong><ul class="mt-1">${orders}</ul></div>` : ''}</div>`;
+    <p class="mt-1">${why} ${d.weakWatch && d.amount ? msg('weakWatch') : ''}</p>
+    ${d.range && !compact ? `<p class="mt-1 text-[13px]">${msg('range',{ n:d.pricedOrders,lo:d.range[0],hi:d.range[1],cap:cash(d.ceiling),min:d.minResult })}${ref(d.n)} ${d.credit ? msg('credit',{cash:cash(d.credit)}) : ''}</p>` : ''}
+    ${orders && !compact ? `<div class="mt-3 text-[13px]"><strong>${msg('record')}</strong><ul class="mt-1">${orders}</ul><details class="text-[12px] text-muted"><summary class="cursor-pointer">${msg('ruleTitle')}</summary>${msg('adRule')} ${msg('unusual')}</details></div>` : ''}</div>`;
 }
 
 export function growthHtml(r) {

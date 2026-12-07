@@ -1,3 +1,4 @@
+import { natural } from './review.js';
 import { adviceRecord } from './ad-advice.js';
 import { estimateAccuracy, followOrders } from './ad-sim.js';
 import { trialFormat, trialResult } from './trials.js';
@@ -76,7 +77,7 @@ export function spearman(pairs) {
 }
 
 export function learnFunnel(posts) {
-  const valid = ordered(posts).filter((p) => isValid(p) && !(p.ads ?? []).some((a) => a.executed !== false && /^(D|D\+1)$/.test(a.stage)));
+  const valid = ordered(posts).filter((p) => isValid(p) && natural(p));
   const rows = valid.map((p) => funnelValues(p, 'd1')).filter((v) => isNum(v.followRate));
   const steps = Object.entries(STEP_METRIC).map(([step, key]) => {
     const dir = METRIC[key]?.dir ?? 1;
@@ -203,7 +204,7 @@ export const timeSlot = (time) => {
 const weekdayOf = (date) => (/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') ? new Date(`${date}T12:00:00Z`).getUTCDay() : null);
 
 export function learnFactors(posts, { experiments = [] } = {}) {
-  const valid = ordered(posts).filter((p) => isValid(p) && isNum(funnelValues(p, 'd1').views));
+  const valid = ordered(posts).filter((p) => isValid(p) && natural(p) && isNum(funnelValues(p, 'd1').views));
   const factors = [
     { key: 'type', of: (p) => p.contentType || null },
     { key: 'region', of: (p) => p.shootRegion || null },
@@ -273,7 +274,7 @@ export function learnBaseline(posts, baseline) {
 const TITLE_SHRINK = 10;
 
 export function learnTitles(posts) {
-  const rows = validPosts(posts).filter((p) => p.title && isNum(stage(p).ctr)).map((p) => ({ tr: titleTraits(p.title), ctr: stage(p).ctr }));
+  const rows = validPosts(posts).filter((p) => natural(p) && p.title && isNum(stage(p).ctr)).map((p) => ({ tr: titleTraits(p.title), ctr: stage(p).ctr }));
   const out = { area: 'titles', need: NEED.titles, n: rows.length, status: 'learning', traits: [] };
   if (!rows.length) return out;
   const midLen = median(rows.map((r) => r.tr.length));

@@ -1,3 +1,5 @@
+import { listDecisions } from '../../xhs/db.js';
+import { logHtml, bindRecord } from './outcomes.js';
 import { listReview, reviewHtml } from './review.js';
 import { decision, orderFacts } from '../../xhs/decisions.js';
 import { growthReport } from '../../xhs/growth.js';
@@ -104,6 +106,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
   const image = isImage(post);
   const model = image ? null : await screenModel(posts, baseline);
   const imgRef = image ? imageMedians(posts, post, 'd1') : null;
+  const logs = await listDecisions();
   const choice = decision(post, posts, baseline, { model, settings: settings.adPolicy });
   const growth = growthReport(post, posts);
   const report = analysePost(post, posts, baseline);
@@ -170,7 +173,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
   // A comment per ad: result vs the platform's estimate, price vs my earlier orders of the same goal.
   const TONE = { good: 'cf-good', warn: 'cf-mid', info: 'bg-surface' };
   const adCommentHtml = (a) => {
-    const items = adComment(a, posts);
+    const items = adComment(a, posts).filter((item) => !/^(unit|read)(Cheaper|Same|Dearer)$/.test(item.key));
     if (!items.length) return '';
     const text = (x) => {
       const v = { ...x.vars };
@@ -178,11 +181,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
       if (v.what) v.what = t(`adc.what.${v.what}`);
       return t(`adc.${x.key}`, v);
     };
-    // The plain verdict first: what the order bought cost less / about the same / more than usual.
-    const unit = items.find((x) => /^(unit|read)(Cheaper|Same|Dearer)$/.test(x.key));
-    const grade = unit ? (/Cheaper$/.test(unit.key) ? 'good' : /Dearer$/.test(unit.key) ? 'bad' : 'same') : null;
-    const badge = grade ? `<p class="mb-1 rounded-[8px] px-2 py-1.5 text-[14px] font-bold ${{ good: 'cf-good', same: 'cf-mid', bad: 'cf-bad' }[grade]}">${esc(t(`adc.grade.${grade}`))}${unit.ref ? ` <span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : ''}</p>` : '';
-    return `<div class="mt-2">${badge}<p class="text-[12px] font-semibold">${esc(t('adc.title'))}</p><ul class="mt-1 flex flex-col gap-1">${items.map((x) => `<li class="rounded-[8px] px-2 py-1 leading-relaxed ${TONE[x.tone]}">${emph(text(x))}${x.ref ? ` <span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : ''}</li>`).join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('adc.note'))}</p></div>`;
+    return `<div class="mt-2"><p class="text-[12px] font-semibold">${esc(t('adc.title'))}</p><ul class="mt-1 flex flex-col gap-1">${items.map((x) => `<li class="rounded-[8px] px-2 py-1 leading-relaxed ${TONE[x.tone]}">${emph(text(x))}${x.ref ? ` <span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : ''}</li>`).join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('adc.note'))}</p></div>`;
   };
   // This post's format against other posts with the same / another choice (cover → click rate, video → views).
   const formatCompareHtml = () => {
@@ -213,7 +212,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
     sub: `${post.date} ${post.time} · No.${post.no ?? ''}`,
     actions: `<button type="button" class="btn btn-secondary btn-sm" id="p-title">${icon('edit', 'size-4')}${esc(t('post.editTitle'))}</button><a href="#/data/posts/${encodeURIComponent(post.id)}" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('post.inTable'))}</a>`,
     body: `
-      <section class="card mb-3 grid gap-3" id="post-review">${reviewHtml(post,posts,baseline,model)}<div class="border-t border-line pt-3">${decisionHtml(choice)}</div><div class="border-t border-line pt-3">${growthHtml(growth)}</div></section>
+      <section class="card mb-3 grid gap-3" id="post-review">${reviewHtml(post,posts,baseline,model)}<div class="border-t border-line pt-3">${decisionHtml(choice)}${logHtml(post,choice,logs,posts)}</div><div class="border-t border-line pt-3">${growthHtml(growth)}</div></section>
       <section class="card"><h2 class="section-step">1 · ${esc(t('post.s.plan'))}</h2>
         <label class="field mt-2"><span class="field-label">${esc(t('post.linkProject'))}</span>
           <select class="input" id="p-project"><option value="">${esc(t('post.noProject'))}</option>${projects.map((pr) => `<option value="${esc(pr.id)}" ${pr.id === post.projectId ? 'selected' : ''}>${esc(pr.name)} · ${esc(pr.startDate)}</option>`).join('')}</select></label>
@@ -253,7 +252,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
         <div class="mt-3 grid gap-3 sm:grid-cols-2">${['d1', 'd2'].map((w) => `<label class="field"><span class="field-label">${esc(t('sn.noteLabel', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</span><textarea class="input min-h-[64px]" data-stage-note="${w}" rows="2" maxlength="1000" placeholder="${esc(t('sn.notePh'))}">${esc(post.stageNotes?.[w] ?? '')}</textarea></label>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('sn.noteHelpPost'))}</p>
       </section>
-      <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('nf.adNote'))}</p>` : ''}${adFlowHtml(adTimeline(post, posts, baseline))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model })}</section>
+      <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('nf.adNote'))}</p>` : ''}${adFlowHtml(adTimeline(post, posts, baseline))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model, choice })}</section>
       <section class="card mt-3"><h2 class="section-step">5 · ${esc(t('post.s.analysis'))}</h2>
         ${funnelHtml(post, posts, baseline, 'd1', model)}
         ${image ? '' : insightList('pf', focus.items.filter((item) => item.key === 'profileConv'))}
@@ -265,6 +264,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
       <button type="button" class="btn btn-ghost text-danger mt-4" id="p-delete">${icon('trash', 'size-4')}${esc(t('post.delete'))}</button>`,
   });
 
+  bindRecord(root,post,choice);
   bindFunnel(root, post, posts, baseline, model);
   bindAdSim(root, posts, { post, baseline, model });
   bindQuotes(root, post);

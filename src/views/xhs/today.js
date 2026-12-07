@@ -103,6 +103,11 @@ function trialHtml(trial, posts, projects, model) {
 export function dashboardTasks(posts, projects, trials, baseline, model, today, view = 'video', settings) {
   const format = view === 'image' ? 'image' : 'video';
   const ads = todayAds(posts, baseline, model, today, settings).filter((r) => view === 'all' || isImage(r.post) === (format === 'image'));
+  const due = posts.filter((p) => (view === 'all' || isImage(p) === (format === 'image')) && p.date && p.date < today && addDays(p.date,7) >= today)
+    .map((p) => ({ p, key: p.d1?.views == null ? 'd1' : p.d2?.views == null && addDays(p.date,2) <= today ? 'd2' : null }))
+    .filter((r) => r.key).reverse();
+  const reminder = due.length ? '<div class="mt-2 border-t border-line pt-2"><b>'+text('coach.input')+'</b>'+due.map(({p,key}) =>
+    '<p><a class="link-btn text-[13px]" href="'+captureUrl(p.id,key)+'">'+text('coach.link',{title:p.title,label:key === 'd1' ? 'D+1':'D+2'})+'</a></p>').join('')+'</div>' : '';
   const suggestion = nextTrial(posts, baseline, model, format);
   const records = trials.filter((r) => trialFormat(r) === format).sort((a, b) => b.sourceDate.localeCompare(a.sourceDate));
   if (suggestion && !records.some((r) => r.sourceId === suggestion.sourceId)) records.unshift(suggestion);
@@ -119,7 +124,7 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
   const html = `<div class="grid gap-3 mb-4 md:grid-cols-2" id="today-tasks">
     <section class="card"><h2 class="text-[18px] font-bold">${text('today.ads')}</h2><p class="text-[12px] text-muted">${esc(today)}</p>
       ${ads.length ? `<ul class="mt-2 text-[14px]">${adRow(ads[0])}</ul>${ads.length > 1 ? `<details><summary class="link-btn">${text('today.moreAds', { n: ads.length - 1 })}</summary><ul class="text-[14px]">${ads.slice(1).map(adRow).join('')}</ul></details>` : ''}` : `<p class="mt-2">${text('today.noAds')}</p>`}
-      <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a></section>
+      <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a>${reminder}</section>
     <section class="card text-[14px]"><h2 class="mb-2 text-[18px] font-bold">${text(format === 'image' ? 'today.nextImage' : 'today.next')}</h2>
       ${featured ? card(featured) : `<p>${text(emptyKey)}</p><a class="link-btn" href="#/ocr">${text('nav.ocr')}</a>`}
       ${latestResult ? `<p class="mt-3 border-t border-line pt-2"><b>${text('today.last')}</b> · <a class="link-btn" href="${postUrl(latestResult.targetId)}">${esc(byId.get(latestResult.targetId)?.title)}</a><br>${text(format === 'image' ? 'today.resultImage' : 'today.result', { m: metricName(latestResult.metric), before: value(latestResult.metric, latestResult.before), after: value(latestResult.metric, outcome(latestResult).value) })}</p>` : ''}

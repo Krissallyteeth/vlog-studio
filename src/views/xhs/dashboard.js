@@ -1,3 +1,5 @@
+import { listDecisions } from '../../xhs/db.js';
+import { learningBrief, trackingHtml } from './outcomes.js';
 import { weeklyHtml } from './review.js';
 import { listProjects } from '../../data/repo.js';
 import { listTrials } from '../../xhs/db.js';
@@ -59,6 +61,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const imgs = all.filter(isImage);
   const shown = view === 'all' ? all : view === 'image' ? imgs : posts;
   const model = learnModel(posts, baseline, learning, { experiments: settings.experiments, trials });
+  const decisions = await listDecisions();
   const learnLog = all.length ? await updateLearningLog(model, learning) : learning.log;
   if (!isCurrent()) return null;
   const list = ordered(shown); // the charts' points
@@ -231,6 +234,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
       : `
       ${picker ? `<div class="mb-3 flex flex-wrap items-center gap-2" id="format-view">${picker}<p class="text-[12px] text-muted">${esc(t(`nf.viewNote.${view}`))}</p></div>` : ''}
       ${view === 'all' ? [posts, imgs].map((group,i) => group.some((p) => p.d2?.views != null) ? `<h3 class="font-semibold">${esc(t(i ? 'nf.image' : 'nf.video'))}</h3>${groupHtml(group)}` : '').join('') : groupHtml(shown)}
+      ${view === 'video' ? learningBrief(posts) : ''}
       <div class="kpi-grid">
         ${kpis[view]().join('')}
       </div>
@@ -279,6 +283,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
         </div>
         <div class="mt-3" data-dash-panel="learn" role="tabpanel" hidden>
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            ${trackingHtml(all,decisions)}
             ${learningCardHtml(model, learnLog)}
             ${longTermHtml(posts, baseline, crit)}
           </div>
@@ -286,6 +291,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
       </div>`
           : `<div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">${view === 'image' ? recentCard() : ''}${adviceCard()}</div>`
       }
+      ${view === "video" ? "" : trackingHtml(shown,decisions)}
       <section id="ad-analysis" class="mt-8"><h2 class="text-[20px] font-bold">${esc(t('adr.section'))}</h2>
         <div class="mt-3">${analysis.html}</div></section>`),
   });

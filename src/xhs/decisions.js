@@ -56,7 +56,7 @@ export function decision(post, posts, baseline, { today = chinaDay(), settings, 
   const goal = last?.g || limits.goal;
   const group = windowOf(post).group;
   const budget = monthly(orders, today, limits);
-  const d = num(post.d2?.views) ? 'd2' : 'd1';
+  const d = num(post.d2?.views) && post.date && today >= addDays(post.date,2) ? 'd2' : 'd1';
   const history = (g, date) => orders.filter((o) => !onPost(o, post) && o.g === g && ready(o, date) && noteFormat(o.links[0].post) === noteFormat(post));
   const prior = history(goal, last?.date || today);
   const prices = prior.map((o) => o.cost).filter(num);
@@ -67,24 +67,30 @@ export function decision(post, posts, baseline, { today = chinaDay(), settings, 
     const base = past.length >= 2 ? median(past) : null;
     const prev = mine.slice(0, i).reverse().find((a) => a.g === o.g);
     const status = o.multi ? 'bundle' : !o.usable ? 'wait' : !o.result ? 'zeroResult' : resultKey(o.cost, base);
-    return { goal: o.g, cost: o.cost, result: o.result, spend: o.spend, credit: o.credit, base, n: past.length, status,
+    return { id:o.ad.id, goal: o.g, cost: o.cost, result: o.result, spend: o.spend, credit: o.credit, base, n: past.length, status,
       change: prev?.cost && o.cost ? o.cost / prev.cost - 1 : null };
   });
   const out = { goal, d, group, budget, performance, usual, ceiling, n: prices.length, amount: 0 };
   const done = (action, reason = action) => ({ ...out, action, reason });
+  const quote = (post.adQuotes ?? []).filter((q) => q.stage === (d === 'd1' ? 'D+1' : 'D+2')).sort((a,b) => b.capturedAt.localeCompare(a.capturedAt))[0];
+  if (!last && quote?.decision === 'bought') return done('wait','boughtQuote');
+  if (!last && quote?.decision === 'skipped') return done('hold','skipQuote');
   if (mine.some((o) => o.ad.pending)) return done('wait');
   if (group === 'check' || mine.some((o) => !o.date || o.date > today || o.ad.needsReview)) return done('check');
   if (last?.multi) return done('stop', 'bundle');
   if (last && !['follow', 'likeFav'].includes(last.g)) return done('stop', 'unsupported');
+  if (last?.ad.end && last.ad.end.slice(0,10) > today) return done('wait','ongoing');
   if (last && !last.usable) return done('wait');
   if (last && !last.result) return done('stop', 'zeroResult');
-  if (last && last.cost > ceiling && num(ceiling)) return done('stop', 'expensive');
+  if (last && num(ceiling) && last.cost > ceiling) return done('stop', 'expensive');
   if (post.date && today > addDays(post.date, last ? 7 : 2)) return done('closed');
   if (!last && (!post.date || today <= post.date || !num(post.d1?.views))) return done('capture');
+  if (!last && today === addDays(post.date,2) && d === 'd1') return done('hold','time');
   if ((num(limits.month) && budget.uncertain) || (num(limits.post) && mine.some((o) => !num(o.spend)))) return done('check');
   const paid = sum(mine, (o) => o.links.filter((l) => l.post.id === post.id).reduce((s,l) => s + (l.ad.spend ?? 0), 0));
   const room = Math.min(budget.left ?? Infinity, num(limits.post) ? round(limits.post - paid) : Infinity);
   if (room <= 0 || (last && num(limits.repeat) && mine.length - 1 >= limits.repeat)) return done('stop', 'limit');
+  if (ceiling === 0) return done('stop','guard');
   if (!num(usual) || !(ceiling > 0)) return done('hold', 'few');
   let amount, why;
   if (last) {
@@ -108,13 +114,16 @@ export function decision(post, posts, baseline, { today = chinaDay(), settings, 
     const rate = (x) => x.views > 0 && num(signal(x)) ? signal(x) / x.views : null;
     const past = before.map((p) => rate(stage(p,d))).filter(num);
     const strong = past.length >= 3 && rate(a) > median(past);
-    const advice = adviceAt(post, posts, baseline, d, noteFormat(post) === 'image' ? null : model);
+    const advice = adviceAt(post, posts, baseline, d, noteFormat(post) === 'image' ? null : model, goal);
     out.advice = advice;
     if (!advice || advice.verdict === 'unknown' || group !== 'organic') return done('hold', 'data');
     if (advice.verdict === 'skip' && !strong) return done('stop', 'weak');
     if (advice.verdict !== 'go' && !strong) return done('hold', d === 'd1' ? 'next' : 'weak');
     if (usual > ceiling) return done('stop', 'target');
-    const full = advice.verdict === 'go' && strong && prices.length >= 3;
+    const priorWatch = before.map((p) => stage(p,d).retain5s).filter(num);
+    const recentWatch = median(priorWatch);
+    out.weakWatch = noteFormat(post) === 'video' && priorWatch.length >= 3 && num(a.retain5s) && a.retain5s < recentWatch * .9;
+    const full = advice.verdict === 'go' && strong && prices.length >= 3 && !out.weakWatch;
     amount = full ? limits.normal : Math.min(limits.trial, limits.normal);
     why = full ? 'strong' : strong ? 'response' : 'test';
   }
@@ -122,5 +131,5 @@ export function decision(post, posts, baseline, { today = chinaDay(), settings, 
   if (!(amount > 0) || amount > room) return done('stop', 'limit');
   const outcomes = prior.map((o) => Math.floor(amount * o.result / o.spend));
   return { ...out, action: last ? 'more' : 'start', amount, reason: why,
-    range: [Math.min(...outcomes), Math.max(...outcomes)], credit: last?.credit, minResult: Math.ceil(amount / ceiling) };
+    pricedOrders:outcomes.length, range: [Math.min(...outcomes), Math.max(...outcomes)], credit: last?.credit, minResult: Math.ceil(amount / ceiling) };
 }

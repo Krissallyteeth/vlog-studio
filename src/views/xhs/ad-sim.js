@@ -61,11 +61,11 @@ export function adSimHtml(posts, opts = {}) {
   const ctx = opts.post ? postAdContext(opts.post, posts, opts.baseline, opts.model) : null;
   const recent = !!opts.model && !opts.model.ads?.locked && !!opts.model.ads?.recency;
   const h = ctx?.history ?? followHistory(posts, { recent });
-  const spend = isNum(h.spend) ? Math.round(h.spend) : '';
+  const spend = opts.choice?.goal === 'follow' ? opts.choice.amount || '' : isNum(h.spend) ? Math.round(h.spend) : '';
   const hist = h.n
     ? `<p class="mt-1 text-[13px] leading-relaxed">${esc(ctx?.similar ? t('sim.historySimilar', { n: h.n, cost: range(h.cost), side: t(`sim.c.side.${ctx.similar.high ? 'high' : 'low'}`), stage: ctx.which === 'd2' ? 'D+2' : 'D+1' }) : t('sim.history', { n: h.n, cost: range(h.cost) }))}${h.zeroFollow ? ` ${esc(t('sim.zero', { n: h.zeroFollow }))}` : ''}${h.reference ? ` <span class="badge bg-surface-2" title="${esc(t('sim.refHelp', { n: MIN_ORDERS }))}">${esc(t('ops.ref'))}</span>` : ''}</p>`
     : '';
-  return `<section class="card mt-3" id="ad-sim"><h2 class="text-[16px] font-semibold">${esc(t('sim.title'))}</h2>${hist}
+  return `<section class="card mt-3" id="ad-sim"><h2 class="text-[16px] font-semibold">${esc(t('sim.title'))}</h2>${ctx ? `<p class="text-[13px] text-muted">${esc(t('coach.simNote'))}</p>` : ''}${hist}
     ${h.n ? `<div class="mt-3 grid grid-cols-2 gap-3 sm:max-w-md">
       <label class="field"><span class="field-label">${esc(t('sim.spend'))}</span><input class="input tabular-nums" inputmode="decimal" id="sim-spend" value="${spend}" placeholder="0" /></label>
       <label class="field"><span class="field-label">${esc(t('sim.credit'))}</span><input class="input tabular-nums" inputmode="decimal" id="sim-credit" value="" placeholder="0" /></label></div>` : ''}

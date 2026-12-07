@@ -27,8 +27,8 @@ const perFollow = (list) => {
  * `model` (optional, learning.js "advice"): each signal's part of the score is multiplied by the
  * weight learned from how that signal did on my past ads (1 = original rule).
  */
-export function adviceAt(post, posts, baseline, which = 'd1', model = null) {
-  const learned = model?.advice?.status === 'active' && !model.advice.locked ? model.advice.weights : null;
+export function adviceAt(post, posts, baseline, which = 'd1', model = null, objective = 'follow') {
+  const learned = objective === 'follow' && model?.advice?.status === 'active' && !model.advice.locked ? model.advice.weights : null;
   const w = (signal) => (learned && isNum(learned[signal]) ? learned[signal] : 1);
   const d = stage(post, which);
   if (!isNum(d.views) || !post.date) return null;
@@ -75,13 +75,13 @@ export function adviceAt(post, posts, baseline, which = 'd1', model = null) {
   const all = perFollow(orders);
   const sideCost = perFollow(side);
   const expect = side.length >= MIN && isNum(sideCost) ? { cost: Math.round(sideCost * 100) / 100, n: side.length, all: isNum(all) ? Math.round(all * 100) / 100 : null } : null;
-  if (expect && isNum(all)) {
+  if (objective === 'follow' && expect && isNum(all)) {
     if (expect.cost <= all * 0.9) score += 0.5 * w('cost');
     if (expect.cost >= all * 1.3) score -= 0.5 * w('cost');
     reasons.push({ key: 'expect', vars: { cost: expect.cost, n: expect.n, all: expect.all } });
   }
   const verdict = score >= 1 ? 'go' : score <= -1 ? 'skip' : 'hold';
-  return { verdict, reasons, expect, decideOn, weighted: !!learned };
+  return { verdict, reasons, expect: objective === 'follow' ? expect : null, decideOn, weighted: !!learned };
 }
 
 /**
