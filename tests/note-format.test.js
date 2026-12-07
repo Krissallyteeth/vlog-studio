@@ -213,3 +213,16 @@ describe('图文 view of the dashboard', () => {
     }
   });
 });
+
+describe('format hint from screenshots', () => {
+  it('2秒退出率 means video; 5秒完播率 without it may be a 图文; nothing read, no hint', async () => {
+    const { formatHint } = await import('../src/xhs/note-format.js');
+    const ok = (v) => ({ status: 'ok', value: v });
+    expect(formatHint({ exit2s: ok(0.3), retain5s: ok(0.5) }, 'image')).toBe('looksVideo');
+    expect(formatHint({ exit2s: ok(0.3), retain5s: ok(0.5) }, 'video')).toBeNull();
+    expect(formatHint({ retain5s: ok(0.5), ctr: ok(0.1) }, 'video')).toBe('maybeImage');
+    expect(formatHint({ retain5s: ok(0.5) }, 'image')).toBeNull();
+    expect(formatHint({ ctr: ok(0.1) }, 'video')).toBeNull();
+    expect(formatHint(null, 'video')).toBeNull();
+  });
+});

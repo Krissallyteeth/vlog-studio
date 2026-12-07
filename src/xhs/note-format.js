@@ -31,3 +31,15 @@ export const isValidRecord = (p) => p?.validity === '유효';
 /** Comparison rules shared with the rest of the app: both sides 2+, under 3 "for reference". */
 export const MIN_COMPARE = 2;
 export const RELIABLE = 3;
+
+/**
+ * Does what was read fit the chosen format? A video's overview shows 2秒退出率 next to 5秒完播率;
+ * no 图文 screen has it. So 2秒退出率 read → looks like a video; 5秒完播率 read without
+ * 2秒退出率 → maybe a 图文. Only a hint shown to the user, never applied by itself.
+ */
+export function formatHint(merged, format) {
+  const read = (k) => merged?.[k] != null;
+  if (format === 'image' && read('exit2s')) return 'looksVideo';
+  if (format !== 'image' && read('retain5s') && !read('exit2s')) return 'maybeImage';
+  return null;
+}

@@ -15,7 +15,7 @@ import { ordered } from '../../xhs/stats.js';
 import { listPosts, normalizeAd, normalizePost, savePosts } from '../../xhs/store.js';
 import { adInWindow } from '../../xhs/ad-report.js';
 import { xhsPage } from './shell.js';
-import { FORMATS } from '../../xhs/note-format.js';
+import { FORMATS, IMAGE_IF_PRESENT, formatHint, noteFormat } from '../../xhs/note-format.js';
 import { refineNoteAudience } from './ocr-reread.js';
 
 /*
@@ -44,6 +44,9 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   const times = posts.map((p) => p.time).filter(Boolean);
   const usualTime = times.sort((a, b) => times.filter((x) => x === b).length - times.filter((x) => x === a).length)[0] ?? '19:20';
   const post = () => posts.find((p) => p.id === state.postId) ?? null;
+  // The post's format (영상 / 图文), chosen on this screen for every upload: a new post gets it, an
+  // existing post is changed to it when saved. The screenshots can hint at the wrong one.
+  state.format = noteFormat(post());
   // Default stage: D+2 once D+1 is filled in.
   if (post() && Object.values(post().d1).some((v) => v != null)) state.stage = 'd2';
   // Asked for a stage (post detail: "upload D+1 again").
@@ -59,18 +62,20 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     body: `
       <div class="segmented segmented-2 mb-3"><a class="seg is-active" href="#/ocr">${esc(t('oad.tabStats'))}</a><a class="seg" href="#/ocr-ad${postId ? `/${encodeURIComponent(postId)}` : ''}">${esc(t('oad.tabAd'))}</a></div>
       <section class="card">
-        <div class="grid gap-3 sm:grid-cols-[2fr_1fr]">
+        <div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
           <label class="field"><span class="field-label">${esc(t('ocr.post'))}</span>
             <select class="input" id="ocr-post"><option value="new" ${state.postId === 'new' ? 'selected' : ''}>${esc(t('ocr.newPost'))}</option>${list.map((p) => `<option value="${esc(p.id)}" ${p.id === state.postId ? 'selected' : ''}>${esc(`${p.date} · ${p.title}`)}</option>`).join('')}</select></label>
           <div class="field"><span class="field-label">${esc(t('ocr.stage'))}</span>
             <div class="segmented segmented-2" role="radiogroup"><button type="button" class="seg" data-stage="d1">D+1</button><button type="button" class="seg" data-stage="d2">D+2</button></div></div>
+          <div class="field"><span class="field-label">${esc(t('nf.field'))}</span>
+            <div class="segmented segmented-2" role="radiogroup">${FORMATS.map((f) => `<button type="button" class="seg" data-fmt="${f}">${esc(t(`nf.${f}`))}</button>`).join('')}</div></div>
         </div>
+        <p class="mt-2 text-[12px] text-muted" id="ocr-fmt-note"></p>
         <div id="ocr-adask"></div>
-        <div id="ocr-new" class="mt-3 hidden grid gap-3 sm:grid-cols-4">
+        <div id="ocr-new" class="mt-3 hidden grid gap-3 sm:grid-cols-3">
           <label class="field"><span class="field-label">배포내용</span><input class="input" id="ocr-new-title" /></label>
           <label class="field"><span class="field-label">배포일자</span><input class="input" type="date" id="ocr-new-date" value="${yesterday}" /></label>
           <label class="field"><span class="field-label">배포시간</span><input class="input" type="time" id="ocr-new-time" value="${esc(usualTime)}" /></label>
-          <label class="field"><span class="field-label">${esc(t('nf.field'))}</span><select class="input" id="ocr-new-format">${FORMATS.map((f) => `<option value="${f}">${esc(t(`nf.${f}`))}</option>`).join('')}</select></label>
         </div>
         <div class="drop-target mt-3 rounded-[14px] border-2 border-dashed border-line p-4 text-center" id="ocr-drop">
           <div class="drop-overlay" aria-hidden="true">${icon('upload', 'size-6')}<span>${esc(t('ocr.dropHere'))}</span></div>
@@ -100,8 +105,24 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     drawAdAsk();
   };
   const drawNew = () => $('#ocr-new', root).classList.toggle('hidden', state.postId !== 'new');
+  // Format switch, its note, the hint from the screenshots, and the rows a 图文 does not have.
+  const drawFormat = () => {
+    root.querySelectorAll('[data-fmt]').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.fmt === state.format);
+      b.setAttribute('aria-checked', String(b.dataset.fmt === state.format));
+    });
+    const p = post();
+    $('#ocr-fmt-note', root).textContent = p && noteFormat(p) !== state.format ? t('nf.ocr.willChange', { from: t(`nf.${noteFormat(p)}`), to: t(`nf.${state.format}`) }) : t(`nf.ocr.${state.format}`);
+    const hint = $('#ocr-fmt-hint', root);
+    if (hint) {
+      const h = formatHint(state.merged, state.format);
+      hint.innerHTML = h ? `<p class="notice mt-2 text-[13px] cf-mid">${icon('info', 'size-5 mt-0.5')}<span>${esc(t(`nf.hint.${h}`))} <button type="button" class="link-btn font-semibold" data-fmt="${h === 'looksVideo' ? 'video' : 'image'}">${esc(t(h === 'looksVideo' ? 'nf.toVideo' : 'nf.toImage'))}</button></span></p>` : '';
+    }
+    result.querySelectorAll('[data-img-only-if]').forEach((tr) => tr.classList.toggle('hidden', state.format === 'image'));
+  };
   drawStage();
   drawNew();
+  drawFormat();
 
   function drawThumbs() {
     thumbs.innerHTML = state.images
@@ -195,7 +216,8 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       const status = !r ? 'missing' : r.status === 'conflict' && chosen === undefined ? 'conflict' : r.status === 'check' && chosen === undefined ? 'check' : 'ok';
       const options = r?.options ?? r?.from ?? [];
       const diff = chosen != null && old != null && Math.abs(chosen - old) > 1e-9;
-      return `<tr class="${status === 'check' || status === 'conflict' ? 'cf-mid' : status === 'missing' ? '' : diff ? 'cf-bad' : ''}">
+      const imgHide = status === 'missing' && chosen == null && IMAGE_IF_PRESENT.includes(m.key) ? ' data-img-only-if' : '';
+      return `<tr${imgHide} class="${status === 'check' || status === 'conflict' ? 'cf-mid' : status === 'missing' ? '' : diff ? 'cf-bad' : ''}">
         <td><b>${esc(m.zh)}</b> <span class="text-[12px] text-muted">${esc(t(`m.${m.key}`))}</span></td>
         <td>${options.map((o) => `<button type="button" class="ocr-cand ${chosen === (o.value ?? o.candidate) ? 'is-on' : ''}" data-cand="${m.key}" data-v="${o.value ?? o.candidate}" title="${esc(t('ocr.fromImage', { n: o.image + 1, conf: Math.round(o.conf ?? 0) }))}">${esc(o.text)} <span class="text-[10px] text-muted">${o.reason === 'calc' ? '' : `#${o.image + 1}`}${o.reason ? `${o.reason === 'calc' ? '' : ' · '}${esc(t(`ocr.why.${o.reason}`))}` : ''}</span></button>`).join(' ') || '<span class="text-muted">–</span>'}</td>
         <td><input class="input !h-9 !w-28 text-right tabular-nums" data-val="${m.key}" value="${esc(chosen == null ? '' : toEditText(m.key, chosen))}" placeholder="${status === 'missing' ? '' : esc(t('ocr.needCheck'))}" />${m.kind === 'pct' ? ' %' : ''}</td>
@@ -207,6 +229,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
         <section class="card">
           <h2 class="text-[16px] font-semibold">${esc(t('ocr.results', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' }))}</h2>
           <p class="mt-1 text-[12px] text-muted">${esc(t('ocr.legend'))}</p>
+          <div id="ocr-fmt-hint"></div>
           ${errors.length ? `<p class="form-error mt-2">${esc(t('ocr.failed', { n: errors.length, msg: errors[0].error }))}</p>` : ''}
           <div class="table-scroll mt-2"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th>${esc(t('ocr.recognised'))}</th><th>${esc(t('ocr.toSave'))}</th><th class="num">${esc(t('ocr.inApp'))}</th><th>${esc(t('imp.th.status'))}</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
           ${p && state.extras?.title && state.extras.title !== p.title ? `<label class="mt-3 flex items-start gap-2 rounded-[10px] bg-surface-2 px-3 py-2 text-[13px]"><input type="checkbox" id="ocr-fix-title" class="mt-1" /><span>${esc(t('ocr.fixTitle', { now: p.title, read: state.extras.title }))}</span></label>` : ''}
@@ -219,6 +242,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
         <aside class="card xl:sticky xl:top-4 self-start"><h3 class="text-[14px] font-semibold">${esc(t('ocr.original'))}</h3>
           <div class="mt-2 flex max-h-[75vh] flex-col gap-2 overflow-y-auto">${state.images.map((im, i) => `<figure><img src="${im.url}" alt="" class="w-full rounded-[10px] border border-line" /><figcaption class="text-[11px] text-muted">#${i + 1} ${esc(im.file.name)}</figcaption></figure>`).join('')}</div></aside>
       </div>`;
+    drawFormat();
   }
 
   /**
@@ -264,12 +288,14 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     if (state.postId === 'new') {
       const title = $('#ocr-new-title', root).value.trim();
       if (!title) return toast(t('ocr.needTitle'), { tone: 'error' });
-      target = normalizePost({ title, date: $('#ocr-new-date', root).value, time: $('#ocr-new-time', root).value, validity: '미확인', format: $('#ocr-new-format', root).value, no: Math.max(0, ...posts.map((p) => p.no ?? 0)) + 1 });
+      target = normalizePost({ title, date: $('#ocr-new-date', root).value, time: $('#ocr-new-time', root).value, validity: '미확인', format: state.format, no: Math.max(0, ...posts.map((p) => p.no ?? 0)) + 1 });
     }
     const changes = Object.entries(values).map(([k, v]) => ({ k, before: target[state.stage][k], after: v })).filter((c) => c.before !== c.after);
+    const fmtChange = state.postId !== 'new' && noteFormat(target) !== state.format;
     const ok = await openSheet({
       title: t('ocr.confirmTitle', { title: target.title, stage: state.stage === 'd1' ? 'D+1' : 'D+2' }),
       body: `<div class="table-scroll max-h-[50vh]"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th class="num">${esc(t('grid.before'))}</th><th class="num">${esc(t('grid.after'))}</th></tr></thead><tbody>${changes.map((c) => `<tr><td>${esc(METRIC[c.k].zh)}</td><td class="num text-muted">${esc(fmt(c.k, c.before) || '∅')}</td><td class="num font-semibold">${esc(fmt(c.k, c.after))}</td></tr>`).join('') || `<tr><td colspan="3" class="text-muted">${esc(t('ocr.noChange'))}</td></tr>`}</tbody></table></div>
+        ${fmtChange ? `<p class="mt-2 text-[13px] font-semibold">${esc(t('nf.ocr.willChange', { from: t(`nf.${noteFormat(target)}`), to: t(`nf.${state.format}`) }))}</p>` : ''}
         ${pending.length ? `<p class="mt-2 text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('ocr.pendingLeft', { list: pending.map((k) => METRIC[k].zh).join(', ') }))}</p>` : ''}
         <p class="mt-2 text-[12px] text-muted">${esc(keep ? t('ocr.willKeep', { n: state.images.length }) : t('ocr.wontKeep'))}</p>
         <div class="mt-3 grid grid-cols-[1fr_2fr] gap-2"><button type="button" class="btn btn-secondary" data-v="">${esc(t('common.cancel'))}</button><button type="button" class="btn btn-primary" data-v="1">${esc(t('ocr.saveConfirm'))}</button></div>`,
@@ -281,7 +307,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       },
     });
     if (!ok) return;
-    const updated = { ...target, [state.stage]: { ...target[state.stage], ...values } };
+    const updated = { ...target, format: state.format, [state.stage]: { ...target[state.stage], ...values } };
     if ($('#ocr-fix-title', root)?.checked && state.extras?.title) updated.title = state.extras.title;
     // An ad before the D+2 cut, results to come: a placeholder the order screenshot replaces later.
     if (state.stage === 'd2' && (state.adAsk === 'D' || state.adAsk === 'D+1') && !adInWindow(updated, 'd2').any) {
@@ -316,6 +342,8 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     if (e.target.id === 'ocr-post') {
       state.postId = e.target.value;
       state.adAsk = undefined;
+      if (post()) state.format = noteFormat(post());
+      drawFormat();
       drawNew();
       drawAdAsk();
       if (state.merged) drawResult();
@@ -346,6 +374,11 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
         b.setAttribute('aria-checked', String(b === ask));
       });
       return;
+    }
+    const fb = e.target.closest('[data-fmt]');
+    if (fb) {
+      state.format = fb.dataset.fmt;
+      return drawFormat();
     }
     const st = e.target.closest('[data-stage]');
     if (st) {

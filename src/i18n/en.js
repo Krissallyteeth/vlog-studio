@@ -2111,6 +2111,13 @@ export default {
   "nf.best.few": "With 3 valid 图文 the best post per metric is shown. Now {n}.",
   "nf.best.note": "Valid 图文 D+1 records without ads only. Never compared with the video baseline.",
   "nf.listEmpty": "No posts of this format yet.",
+  "nf.ocr.video": "Saved as a video. Tap '图文' if it is a 图文 post.",
+  "nf.ocr.image": "Saved as a 图文: compared with earlier 图文, never part of the video baseline.",
+  "nf.ocr.willChange": "Saving changes this post's format: {from} → {to}.",
+  "nf.hint.looksVideo": "2秒退出率 was read. 图文 screens do not have it, so this looks like a video.",
+  "nf.hint.maybeImage": "5秒完播率 was read but no 2秒退出率. If this is a 图文, switch the format to 图文. If it is a video, add the screenshot showing 2秒退出率.",
+  "nf.toVideo": "Switch to video",
+  "nf.toImage": "Switch to 图文",
   "ocr.reread": "Reading missing audience names and shares again…",
   "ocr.why.calc": "calculated from a channel's detail — tap to use it",
 };
