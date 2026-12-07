@@ -22,6 +22,12 @@ export default {
   "pwa.updating": "Switching to the new version. The app reopens in a moment.",
   "pwa.latest": "You have the latest version.",
   "pwa.unsupported": "Cannot check in this browser. Reload the page in the browser.",
+  "pwa.asking": "Checking the newest version on the server…",
+  "pwa.isLatest": "Up to date (server's newest {v})",
+  "pwa.newer": "A newer version is out: {v} — tap 'Check for update'",
+  "pwa.serverUnknown": "Could not reach the server to check (offline?).",
+  "pwa.hardHelp": "If it does not switch to the new version, reload the app files from the server. Your records are kept.",
+  "pwa.hardBtn": "Force reload",
 
   "common.ok": "OK",
   "common.cancel": "Cancel",

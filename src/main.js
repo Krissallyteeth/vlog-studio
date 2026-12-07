@@ -53,6 +53,12 @@ if (authRedirect) {
 } else {
   startRouter();
 }
+// A forced reload (More → app update) adds ?v=… to load past every cache; drop it again.
+if (new URLSearchParams(window.location.search).has('v')) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('v');
+  history.replaceState(history.state, '', url.toString());
+}
 setupPWA();
 watchTables();
 // Drop photos nothing refers to any more (the sync engine does this too while signed in).

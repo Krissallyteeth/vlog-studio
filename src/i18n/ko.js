@@ -22,6 +22,12 @@ export default {
   "pwa.updating": "새 버전으로 바꾸는 중이에요. 잠시 후 다시 열려요.",
   "pwa.latest": "이미 최신 버전이에요.",
   "pwa.unsupported": "이 브라우저에서는 확인할 수 없어요. 브라우저에서 새로고침해 주세요.",
+  "pwa.asking": "서버의 최신 버전을 확인하는 중…",
+  "pwa.isLatest": "최신 버전이에요 (서버 최신 {v})",
+  "pwa.newer": "새 버전이 있어요: {v} — '새 버전 확인'을 누르세요",
+  "pwa.serverUnknown": "서버 버전을 확인하지 못했어요(오프라인일 수 있어요).",
+  "pwa.hardHelp": "새 버전으로 안 바뀌면 앱 파일만 지우고 서버에서 다시 불러와요. 기록은 지워지지 않아요.",
+  "pwa.hardBtn": "강제로 다시 불러오기",
 
   "common.ok": "확인",
   "common.cancel": "취소",

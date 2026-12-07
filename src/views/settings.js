@@ -1,3 +1,4 @@
+import { versionText } from '../version.js';
 import { flushAll } from '../data/autosave.js';
 import { getSyncState, onSyncState, signIn, signOut, signUp, syncNow } from '../data/sync.js';
 import { exportBackup, getLastBackupAt, importProjects, listProjects } from '../data/repo.js';
@@ -132,7 +133,7 @@ export async function renderSettings({ isCurrent }) {
             <dt>${esc(t('settings.persist'))}</dt>
             <dd class="text-ink" id="persist-state">${esc(storage.persisted === true ? t('settings.persistOn') : storage.persisted === false ? t('settings.persistOff') : t('settings.persistUnknown'))}</dd>
             ${storage.usage !== undefined ? `<dt>${esc(t('settings.usage'))}</dt><dd class="text-ink tabular-nums">${(storage.usage / 1024 / 1024).toFixed(2)} MB</dd>` : ''}
-            <dt>${esc(t('settings.version'))}</dt><dd class="text-ink tabular-nums">${esc(__APP_VERSION__)} · ${esc(t('settings.schema', { v: SCHEMA_VERSION }))}</dd>
+            <dt>${esc(t('settings.version'))}</dt><dd class="text-ink tabular-nums">${esc(versionText())} · ${esc(t('settings.schema', { v: SCHEMA_VERSION }))}</dd>
           </dl>
           ${storage.persisted === false ? `<button type="button" class="btn btn-secondary w-full mt-3" id="persist">${esc(t('settings.persistBtn'))}</button>` : ''}
         </section>

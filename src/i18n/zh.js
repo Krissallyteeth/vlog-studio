@@ -22,6 +22,12 @@ export default {
   "pwa.updating": "正在切换到新版本，稍后会重新打开。",
   "pwa.latest": "已是最新版本。",
   "pwa.unsupported": "此浏览器无法检查，请在浏览器中刷新页面。",
+  "pwa.asking": "正在确认服务器上的最新版本…",
+  "pwa.isLatest": "已是最新版本（服务器最新 {v}）",
+  "pwa.newer": "有新版本：{v} — 请点“检查新版本”",
+  "pwa.serverUnknown": "无法确认服务器版本（可能离线）。",
+  "pwa.hardHelp": "如果没有切换到新版本，可以只清除应用文件并从服务器重新加载。记录不会被删除。",
+  "pwa.hardBtn": "强制重新加载",
 
   "common.ok": "确定",
   "common.cancel": "取消",

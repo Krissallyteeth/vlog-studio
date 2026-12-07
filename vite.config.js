@@ -46,10 +46,31 @@ function buildId() {
   }
 }
 
+// When this build was made: shown next to the commit id, and written to version.json so a running
+// app can ask the server which version is the newest (that file is never cached by the app).
+const BUILD = { id: buildId(), built: new Date().toISOString(), version: pkg.version };
+function versionFile() {
+  return {
+    name: 'version-file',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!(req.url ?? '').split('?')[0].endsWith('/version.json')) return next();
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify(BUILD));
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(BUILD) });
+    },
+  };
+}
+
 export default defineConfig({
   base,
   define: {
-    __APP_VERSION__: JSON.stringify(`${pkg.version} · ${buildId()}`),
+    __APP_VERSION__: JSON.stringify(`${pkg.version} · ${BUILD.id}`),
+    __APP_BUILD__: JSON.stringify(BUILD),
   },
   build: {
     outDir: 'dist',
@@ -57,6 +78,7 @@ export default defineConfig({
   },
   plugins: [
     ocrAssets(base),
+    versionFile(),
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
