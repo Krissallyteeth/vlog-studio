@@ -306,19 +306,23 @@ export async function verifyReportNumbers(parsed, sources) {
   return flagged;
 }
 
-export async function renderOcrAd([postId], { isCurrent }) {
+export async function renderOcrAd([postId], { isCurrent, previous }) {
   const posts = ordered(await listPosts()).reverse();
   if (!isCurrent()) return null;
   const state = { images: [], orders: [] };
+  const source = posts.find((p) => p.id === postId);
+  const back = source ? `/c/${encodeURIComponent(postId)}` : '/data/ads';
+  const view = { kind: 'xhs-ocr-ad', destroy: () => state.images.forEach((im) => URL.revokeObjectURL(im.url)) };
   const root = xhsPage({
     nav: 'more',
     wide: true,
-    back: '#/data/ads',
+    back: '#' + back,
     title: t('oad.title'),
     sub: t('oad.sub'),
     body: `
       <div class="segmented segmented-2 mb-3"><a class="seg" href="#/ocr">${esc(t('oad.tabStats'))}</a><a class="seg is-active" href="#/ocr-ad">${esc(t('oad.tabAd'))}</a></div>
       <section class="card">
+        ${source ? `<p class="mb-3 text-[14px] font-semibold">${esc(t('coach.uploadPost', { title: source.title || t('xg.untitled') }))}</p>` : ''}
         <div class="drop-target rounded-[14px] border-2 border-dashed border-line p-4 text-center" id="oad-drop">
           <div class="drop-overlay" aria-hidden="true">${icon('upload', 'size-6')}<span>${esc(t('ocr.dropHere'))}</span></div>
           <p class="text-[14px]">${esc(t('oad.pickHint'))}</p>
@@ -691,7 +695,10 @@ export async function renderOcrAd([postId], { isCurrent }) {
     }
     await savePosts([...changed]);
     toast(t('oad.saved', { n: list.length }));
-    navigate('/data/ads');
+    if (source && list.every(({ entries }) => entries.length === 1 && entries[0].postId === postId)) {
+      view.savedAdPost = postId;
+      navigate(back, { replace: true });
+    } else navigate('/data/ads');
   }
 
   root.addEventListener('change', (e) => {
@@ -797,5 +804,7 @@ export async function renderOcrAd([postId], { isCurrent }) {
     drop.classList.remove('is-dragging');
     add(e.dataTransfer.files);
   });
-  return { kind: 'xhs-ocr-ad' };
+  const incoming = previous?.takeAdFiles?.(postId);
+  if (incoming?.length) add(incoming);
+  return view;
 }

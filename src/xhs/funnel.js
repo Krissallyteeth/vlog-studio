@@ -1,3 +1,4 @@
+import { windowOf } from './growth.js';
 import { adInWindow } from './ad-report.js';
 import { editingPlan } from './feedback.js';
 import { METRIC } from './metrics.js';
@@ -57,7 +58,7 @@ export function funnelValues(post, which = 'd1') {
 export function funnelReference(posts, baseline, which = 'd1') {
   if (!baseline) return null;
   const ids = new Set(baseline.postIds ?? []);
-  const group = posts.filter((p) => ids.has(p.id));
+  const group = posts.filter((p) => ids.has(p.id) && (which !== 'd2' || windowOf(p).group === 'organic'));
   const vals = (k) => group.map((p) => funnelValues(p, which)[k]).filter(isNum);
   const medians = {};
   const counts = {};
@@ -135,11 +136,11 @@ function checksFor(step, post) {
  */
 export function postFunnel(post, posts, baseline, which = 'd1', model = null) {
   if (isImage(post)) return imageFunnel(post, posts, which);
-  const ref = funnelReference(posts, baseline, which);
+  const ref = funnelReference(which === 'd2' ? posts.filter((p) => p.id !== post.id && p.date <= post.date) : posts, baseline, which);
   const values = funnelValues(post, which);
   const hasValues = STEPS.some((s) => s.metrics.some((k) => isNum(values[k])));
   const ads = adInWindow(post, which);
-  const mixed = post.validity !== '유효' || ads.any;
+  const mixed = post.validity !== '유효' || ads.any || windowOf(post).group === 'check';
   const steps = STEPS.map((s) => {
     const metrics = s.metrics.map((k) => metricState(k, values[k], ref?.medians?.[k]));
     return { key: s.key, metrics, state: stepState(metrics) };
@@ -174,6 +175,8 @@ export function postFunnel(post, posts, baseline, which = 'd1', model = null) {
     weak = [...weak].sort((a, b) => priority(a.key) - priority(b.key));
     learned = learned || weak.map((s) => s.key).join() !== before;
   }
+  // A strong cover and a weak reach count alone do not justify changing a title.
+  if (steps.find((s) => s.key === 'click')?.state === 'good' && weak[0]?.key === 'traffic' && weak.length > 1) weak.push(weak.shift());
   for (const s of weak.slice(0, MAX_CHECKS)) checks.push({ step: s.key, evidence: 'metric', metrics: s.metrics.filter((m) => m.state === 'weak'), ...checksFor(s, post) });
   steps.forEach((s, i) => {
     s.bottleneck = checks.some((c) => c.step === s.key);
@@ -185,7 +188,7 @@ export function postFunnel(post, posts, baseline, which = 'd1', model = null) {
   if (seg && !checks.some((c) => c.step === 'opening') && checks.length < MAX_CHECKS) {
     checks.push({ step: 'opening', evidence: 'segment', loss: seg.loss, to: seg.to, ...editingPlan('retain5s', post) });
   }
-  const missing = steps.filter((s) => s.state === 'missing').map((s) => s.key);
+  const missing = steps.filter((s) => s.state === 'missing' && !s.metrics.some((m) => isNum(m.value))).map((s) => s.key);
   return { ...base, checks, missing, learned, status: checks.length ? 'checks' : missing.length ? 'partial' : 'steady' };
 }
 
@@ -197,7 +200,7 @@ function imageFunnel(post, posts, which) {
   const ref = imageReference(posts, post, which);
   const values = funnelValues(post, which);
   const ads = adInWindow(post, which);
-  const mixed = !isValidRecord(post) || ads.any;
+  const mixed = !isValidRecord(post) || ads.any || windowOf(post).group === 'check';
   const steps = IMAGE_STEPS.map((s) => {
     const metrics = s.metrics.map((k) => metricState(k, values[k], ref.ready ? ref.medians[k] : null));
     return { key: s.key, metrics, state: stepState(metrics) };
@@ -218,6 +221,6 @@ function imageFunnel(post, posts, which) {
     s.bottleneck = checks.some((c) => c.step === s.key);
     s.reference = !ref.reliable || (firstWeak >= 0 && i > firstWeak && !s.bottleneck);
   });
-  const missing = steps.filter((s) => s.state === 'missing').map((s) => s.key);
+  const missing = steps.filter((s) => s.state === 'missing' && !s.metrics.some((m) => isNum(m.value))).map((s) => s.key);
   return { ...base, checks, missing, learned: false, status: checks.length ? 'checks' : missing.length ? 'partial' : 'steady' };
 }

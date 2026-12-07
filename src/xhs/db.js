@@ -183,9 +183,14 @@ const trialPrefix = 'trial:';
 export const listTrials = () => run('meta', 'readonly', (s) =>
   s.getAll(IDBKeyRange.bound(trialPrefix, trialPrefix + '\uffff'))).then((rows) => rows.map((row) => row.value));
 
-export async function writeTrial(trial, expectedRevision = 0) {
+const decisionPrefix = 'ad-decision:';
+export const listDecisions = () => run('meta', 'readonly', (s) =>
+  s.getAll(IDBKeyRange.bound(decisionPrefix, decisionPrefix + '\uffff'))).then((rows) => rows.map((row) => row.value));
+export const writeDecision = (decision) => writeVersioned(decisionPrefix + decision.key, decision, 0);
+export const writeTrial = (trial, expectedRevision = 0) => writeVersioned(trialPrefix + trial.sourceId, trial, expectedRevision);
+
+async function writeVersioned(key, value, expectedRevision) {
   const db = await openXhsDB();
-  const key = trialPrefix + trial.sourceId;
   return new Promise((resolve, reject) => {
     const tx = db.transaction(['meta', 'outbox'], 'readwrite');
     let saved = false;
@@ -193,7 +198,7 @@ export async function writeTrial(trial, expectedRevision = 0) {
     meta.get(key).onsuccess = (event) => {
       if ((event.target.result?.value?.revision ?? 0) !== expectedRevision) return;
       const at = now();
-      meta.put({ key, value: { ...trial, revision: expectedRevision + 1 }, updatedAt: at });
+      meta.put({ key, value: { ...value, revision: expectedRevision + 1 }, updatedAt: at });
       tx.objectStore('outbox').put(entry('meta', key, false, at));
       saved = true;
     };
