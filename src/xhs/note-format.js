@@ -27,6 +27,12 @@ export const hasMetric = (post, key) => isVideo(post) || !IMAGE_IF_PRESENT.inclu
 
 /** A valid natural-reaction record of either format (stats.isValid is the video track). */
 export const isValidRecord = (p) => p?.validity === '유효';
+// Experiment items a 图文 does not have: the default "인트로" and any item measured only on video
+// metrics (2-second exit, completion, watch ratio, length).
+const VIDEO_ONLY_METRICS = ['exit2s', 'completion', 'avgWatchRatio', 'duration'];
+export const videoOnlyExp = (ex) => ex?.id === 'intro' || (!!ex?.metrics?.length && ex.metrics.every((m) => VIDEO_ONLY_METRICS.includes(m)));
+/** The experiment items that apply to a post of this format. */
+export const expsFor = (experiments, image) => (experiments ?? []).filter((ex) => !image || !videoOnlyExp(ex));
 
 /** Comparison rules shared with the rest of the app: both sides 2+, under 3 "for reference". */
 export const MIN_COMPARE = 2;

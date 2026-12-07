@@ -3,6 +3,7 @@ import { esc } from '../../ui/dom.js';
 import { fmt } from '../../xhs/format.js';
 import { coverItems, noteAdvice } from '../../xhs/stage-notes.js';
 import { emph } from './insight-text.js';
+import { expsFor } from '../../xhs/note-format.js';
 
 /*
  * The "cover + 특이사항" block of the screenshot screen and the suggestions read from it
@@ -36,7 +37,8 @@ export function noteAdviceHtml(post, which, posts, experiments, { title = true }
 }
 
 /** Buttons for the experiment items (cover items first; only those with `coverOnly`). */
-export function expPickerHtml(experiments, chosen = {}, { coverOnly = false } = {}) {
+export function expPickerHtml(all, chosen = {}, { coverOnly = false, image = false } = {}) {
+  const experiments = expsFor(all, image);
   const covers = coverItems(experiments);
   const items = coverOnly ? covers : [...covers, ...(experiments ?? []).filter((ex) => !covers.includes(ex))];
   if (!items.length) return `<p class="text-[12px] text-muted">${esc(t(coverOnly ? 'sn.noCoverItem' : 'sn.noExpItem'))} <a class="link-btn" href="#/data/rules">${esc(t('xp.manage'))}</a></p>`;

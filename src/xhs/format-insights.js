@@ -1,4 +1,5 @@
 import { isValid, median, ordered, relDiff, stage } from './stats.js';
+import { isImage, isValidRecord, noteFormat } from './note-format.js';
 
 /*
  * Video / cover format (videoOrient, coverOrient, coverGrid) against the numbers it can touch:
@@ -18,12 +19,13 @@ export const FORMAT_DIMS = [
   { id: 'videoOrient', metric: 'views', of: (p) => p.videoOrient || null },
 ];
 
-const usable = (posts) => ordered(posts).filter(isValid);
+// Video posts: valid ones (the video track). 图文: valid 图文 only, never against videos.
+const usable = (posts, format = 'video') => ordered(posts).filter((p) => (format === 'image' ? isImage(p) && isValidRecord(p) : isValid(p)));
 
 /** Per dimension: the choices with enough posts, best first by its metric. */
-function groupsOf(posts, dim, skipId = null) {
+function groupsOf(posts, dim, skipId = null, format = 'video') {
   const by = new Map();
-  for (const p of usable(posts)) {
+  for (const p of usable(posts, format)) {
     if (p.id === skipId) continue;
     const level = dim.of(p);
     const v = stage(p)[dim.metric];
@@ -62,9 +64,10 @@ export function formatCompare(post, posts) {
     const level = dim.of(post);
     if (level == null) continue;
     const value = stage(post)[dim.metric];
-    const groups = groupsOf(posts, dim, post.id);
+    const format = noteFormat(post);
+    const groups = groupsOf(posts, dim, post.id, format);
     const same = groups.find((g) => g.level === level) ?? { n: 0, med: null };
-    const others = usable(posts).filter((p) => p.id !== post.id && dim.of(p) != null && dim.of(p) !== level).map((p) => stage(p)[dim.metric]).filter(isNum);
+    const others = usable(posts, format).filter((p) => p.id !== post.id && dim.of(p) != null && dim.of(p) !== level).map((p) => stage(p)[dim.metric]).filter(isNum);
     rows.push({ dim: dim.id, metric: dim.metric, level, value: isNum(value) ? value : null, same: { n: same.n, med: same.med }, other: { n: others.length, med: others.length ? median(others) : null } });
   }
   return rows;

@@ -4,6 +4,7 @@ import { pickFormat } from '../src/views/xhs/stage-notes.js';
 import { learnFactors } from '../src/xhs/learning.js';
 import { formatBrief, formatCompare } from '../src/xhs/format-insights.js';
 import { opsBrief } from '../src/xhs/insights.js';
+import { expsFor } from '../src/xhs/note-format.js';
 
 // Synthetic posts (made-up numbers).
 describe('video and cover format', () => {
@@ -57,5 +58,22 @@ describe('format insights', () => {
     const grid = rows.find((r) => r.dim === 'coverGrid');
     expect(grid).toMatchObject({ level: 3, value: 0.12, same: { n: 1, med: 0.1 }, other: { n: 1, med: 0.08 } });
     expect(rows.find((r) => r.dim === 'coverOrient')).toMatchObject({ level: 'portrait', same: { n: 2 }, other: { n: 1, med: 0.06 } });
+  });
+});
+
+describe('图文 against 图文 only', () => {
+  const vid = (i, ctr) => normalizePost({ id: `v${i}`, date: `2026-10-${String(i + 1).padStart(2, '0')}`, validity: '유효', format: 'video', coverOrient: 'portrait', coverGrid: 1, d1: { views: 300, exposure: 3000, ctr } });
+  const img = (i, ctr) => normalizePost({ id: `i${i}`, date: `2026-11-${String(i + 1).padStart(2, '0')}`, validity: '유효', format: 'image', coverOrient: 'portrait', coverGrid: 1, d1: { views: 300, exposure: 3000, ctr } });
+
+  it('compares a 图文 cover with other 图文, never with videos', () => {
+    const posts = [vid(0, 0.12), vid(1, 0.13), img(0, 0.08), img(1, 0.06), img(2, 0.07)];
+    expect(formatCompare(posts[4], posts).find((r) => r.dim === 'coverOrient')).toMatchObject({ same: { n: 2, med: 0.07 } });
+    expect(formatCompare(posts[0], posts).find((r) => r.dim === 'coverOrient')).toMatchObject({ same: { n: 1, med: 0.13 } });
+  });
+
+  it('leaves the video-only experiment items out for a 图文', () => {
+    const exps = [{ id: 'face', metrics: ['ctr'] }, { id: 'intro', metrics: ['exit2s', 'retain5s'] }, { id: 'x', metrics: ['completion'] }];
+    expect(expsFor(exps, true).map((e) => e.id)).toEqual(['face']);
+    expect(expsFor(exps, false)).toHaveLength(3);
   });
 });

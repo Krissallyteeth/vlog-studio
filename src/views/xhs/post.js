@@ -25,7 +25,7 @@ import { screenModel } from './learning.js';
 import { SPONSOR_TYPES } from '../../xhs/type-table.js';
 import { regionOptions } from './operating-insights.js';
 import { relativeNote, xhsPage } from './shell.js';
-import { FORMATS, hasMetric, isImage } from '../../xhs/note-format.js';
+import { FORMATS, expsFor, hasMetric, isImage } from '../../xhs/note-format.js';
 import { imageMedians } from '../../xhs/format-compare.js';
 import { bindFormatPicker, formatPickerHtml, formatView, inView } from './format-view.js';
 import { formatPickHtml, noteAdviceHtml, pickFormat } from './stage-notes.js';
@@ -103,7 +103,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
   // This post's experiment choices against the other posts with each option.
   const expRes = experimentResults(posts, settings.experiments);
   const expHtml = () => {
-    const mine = settings.experiments.filter((ex) => post.experiments?.[ex.id]);
+    const mine = expsFor(settings.experiments, isImage(post)).filter((ex) => post.experiments?.[ex.id]);
     if (!mine.length) return '';
     const rows = mine.flatMap((ex) =>
       expRes
@@ -222,7 +222,7 @@ export async function renderPost([id], { isCurrent, keepY }) {
           <label class="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" id="p-sponsored" ${post.sponsored ? 'checked' : ''} /> <b>${esc(t('tt.sponsored'))}</b> <span class="text-muted">${esc(t('tt.sponsoredHelp'))}</span></label>
           ${!post.sponsored && income.some((x) => x.postId === post.id) ? `<p class="mt-1 text-[12px] cf-mid rounded-[8px] px-2 py-1">${esc(t('tt.incomeHint'))}</p>` : ''}</div>
         <div class="mt-3"><p class="field-label">${esc(t('xp.title'))}</p>
-          <div class="mt-1 flex flex-col gap-2">${settings.experiments.map((ex) => `<div class="flex flex-wrap items-center gap-2 text-[13px]"><span class="min-w-[6rem] font-medium">${esc(ex.name)}</span><div class="segmented !w-auto" role="radiogroup">${['', ...ex.options].map((o) => `<button type="button" class="seg px-3 ${(post.experiments?.[ex.id] ?? '') === o ? 'is-active' : ''}" data-exp="${esc(ex.id)}" data-opt="${esc(o)}">${esc(o || '–')}</button>`).join('')}</div></div>`).join('')}</div>
+          <div class="mt-1 flex flex-col gap-2">${expsFor(settings.experiments, isImage(post)).map((ex) => `<div class="flex flex-wrap items-center gap-2 text-[13px]"><span class="min-w-[6rem] font-medium">${esc(ex.name)}</span><div class="segmented !w-auto" role="radiogroup">${['', ...ex.options].map((o) => `<button type="button" class="seg px-3 ${(post.experiments?.[ex.id] ?? '') === o ? 'is-active' : ''}" data-exp="${esc(ex.id)}" data-opt="${esc(o)}">${esc(o || '–')}</button>`).join('')}</div></div>`).join('')}</div>
           <p class="mt-1 text-[12px] text-muted">${esc(t('xp.help'))} <a class="link-btn" href="#/data/rules">${esc(t('xp.manage'))}</a></p>
           <label class="field mt-3"><span class="field-label">${esc(t('xp.memo'))}</span><textarea class="input min-h-[72px]" id="p-xnote" rows="2" placeholder="${esc(t('xp.memoPh'))}">${esc(post.experimentNote ?? '')}</textarea></label>
           <p class="mt-1 text-[12px] text-muted">${esc(t('xp.memoHelp'))}</p></div>
