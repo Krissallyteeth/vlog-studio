@@ -1,5 +1,7 @@
 import { adInWindow } from './ad-report.js';
 import { isValid, median, ordered, stage } from './stats.js';
+import { isImage, isValidRecord } from './note-format.js';
+import { METRIC } from './metrics.js';
 
 /*
  * What the user noted when uploading a D+1 / D+2 screenshot ("특이사항"), read with fixed keyword
@@ -18,7 +20,7 @@ const SOLID = 3; // fewer than three: "참고"
 export const NOTE_TOPICS = [
   ['coverChange', /(표지|썸네일|커버)\s*\S{0,6}\s*(바꿈|바꿨|바꾸|교체|수정|변경)|换了?封面|改了?封面|封面\S{0,4}(换|改)|chang\w*\s+(the\s+)?(cover|thumbnail)|(cover|thumbnail)\s+chang/i],
   ['titleChange', /제목\s*\S{0,6}\s*(바꿈|바꿨|바꾸|교체|수정|변경)|改了?标题|标题\S{0,4}(换|改)|chang\w*\s+(the\s+)?title|title\s+chang/i],
-  ['restricted', /限流|违规|审核|下架|屏蔽|제한|저품질|심사|경고|신고|섀도우|shadow\s*ban|restrict|flagged/i],
+  ['restricted', /限流|违规|审核|下架|屏蔽|封号|封禁|제한|저품질|심사|경고|신고|정지|섀도우|shadow\s*ban|restrict|flagged|suspend/i],
   ['repost', /재업|다시\s*올|삭제\s*후|지우고|重新发|重发|删了|删除后|repost|re-?upload|deleted/i],
   ['sponsor', /협찬|광고주|브랜드|제공받|合作|品牌|恰饭|商单|sponsor|brand\s+deal/i],
   ['ad', /광고(?!주)|薯条|投流|推广|부스팅|boost|\bads?\b/i],
@@ -26,6 +28,8 @@ export const NOTE_TOPICS = [
   ['editing', /인트로|나레이션|내레이션|자막|bgm|음악|노래|편집|컷|开头|配乐|音乐|字幕|剪辑|旁白|intro|narrat|music|subtitle|edit/i],
   ['comments', /댓글|악플|논란|비판|评论|争议|骂|弹幕|comment|controvers/i],
   ['outside', /공유|단톡|지인|친구|외부|分享|转发|朋友|share|shared/i],
+  // Where the views came from ("视频推荐이 없었다", "首页推荐 위주").
+  ['channel', /视频推荐|首页推荐|推荐流|渠道|유입|추천\s*(탭|피드|유입)|traffic\s+source|recommend(ed|ation)?\s+feed/i],
   ['external', /명절|연휴|휴일|공휴일|주말|이슈|뉴스|节日|假期|放假|周末|热点|holiday|weekend|news/i],
 ];
 
@@ -137,4 +141,45 @@ export function noteAdvice(post, which, posts, { experiments = [] } = {}) {
   }
   if (note.trim() && !topics.length) push('noTopic', 'info');
   return { topics, items };
+}
+
+/*
+ * 특이사항 기억: every note is kept with its post, so a topic written now is looked up in the notes
+ * of my other posts (either stage, same format). Their numbers at this stage are put against the
+ * posts that never noted it: valid records without an ad before the cut only. An observation —
+ * posts that share a note differ in many other ways too.
+ */
+const MEMORY_METRIC = { coverChange: 'ctr', titleChange: 'ctr', editing: 'retain5s', comments: 'comments', outside: 'shares' };
+const NO_MEMORY = ['ad', 'sponsor']; // recorded as ads / the sponsored mark, compared there
+const CLEAR = 0.1;
+const SHOW = 3; // earlier notes listed per topic
+
+export function noteMemory(post, which, posts) {
+  if (!post) return [];
+  const topics = readNote(post.stageNotes?.[which] ?? '').filter((k) => !NO_MEMORY.includes(k));
+  if (!topics.length) return [];
+  const others = ordered(posts).filter((p) => p.id !== post.id && isImage(p) === isImage(post));
+  const noted = (p, k) => ['d1', 'd2'].some((w) => readNote(p.stageNotes?.[w] ?? '').includes(k));
+  const usable = (p) => isValidRecord(p) && !adInWindow(p, which).any;
+  return topics.map((topic) => {
+    const metric = MEMORY_METRIC[topic] ?? 'views';
+    const withTopic = others.filter((p) => noted(p, topic));
+    const side = (list) => {
+      const v = list.filter(usable).map((p) => stage(p, which)[metric]).filter(isNum);
+      return { n: v.length, med: v.length ? median(v) : null };
+    };
+    const w = side(withTopic);
+    const o = side(others.filter((p) => !noted(p, topic)));
+    const ready = w.n >= MIN && o.n >= MIN && o.med > 0;
+    const rel = ready ? ((w.med - o.med) / o.med) * (METRIC[metric]?.dir ?? 1) : null;
+    const key = !withTopic.length ? 'first' : !ready ? 'few' : rel >= CLEAR ? 'better' : rel <= -CLEAR ? 'worse' : 'same';
+    const notes = withTopic
+      .slice(-SHOW)
+      .reverse()
+      .map((p) => {
+        const st = ['d1', 'd2'].find((x) => readNote(p.stageNotes?.[x] ?? '').includes(topic));
+        return { id: p.id, title: p.title, date: p.date, stage: st, text: p.stageNotes[st] };
+      });
+    return { topic, metric, key, value: stage(post, which)[metric] ?? null, count: withTopic.length, with: w, without: o, pct: isNum(rel) ? Math.round(Math.abs(rel) * 100) : null, ref: ready && Math.min(w.n, o.n) < SOLID, notes };
+  });
 }

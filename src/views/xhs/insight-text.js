@@ -45,7 +45,8 @@ export function emph(text) {
   const sentences = String(text ?? '').split(/(?<=[。！？])\s*|(?<=[.!?])\s+/);
   return sentences
     .map((x) => {
-      let h = esc(x).replace(/([+-]?\d[\d,.]*\s*(?:%|元|원|회|명|건|편|초|배|시간|s|秒|个)?)/g, '<b class="hl-n">$1</b>');
+      // Not inside an escaped character ("&#39;" is a quote mark, not the number 39).
+      let h = esc(x).replace(/(?<!&#\d*)([+-]?\d[\d,.]*\s*(?:%|元|원|회|명|건|편|초|배|시간|s|秒|个)?)/g, '<b class="hl-n">$1</b>');
       if (/세요[.!]?$|세요\.?\s*$|^建议|建议|可以尝试|不妨/.test(x)) h = `<span class="hl">${h}</span>`;
       return h;
     })
