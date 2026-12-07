@@ -1,6 +1,6 @@
 import { adviceRecord } from './ad-advice.js';
 import { estimateAccuracy, followOrders } from './ad-sim.js';
-import { trialResult } from './trials.js';
+import { trialFormat, trialResult } from './trials.js';
 import { funnelValues } from './funnel.js';
 import { METRIC } from './metrics.js';
 import { isValid, median, ordered, relDiff, stage, validPosts } from './stats.js';
@@ -98,6 +98,8 @@ export function learnEdit(posts, trials = []) {
   const seen = new Set();
   const steps = {};
   for (const trial of trials) {
+    // The edit model is the video track's: a 图文 suggestion's result does not move it.
+    if (trialFormat(trial) === 'image') continue;
     const result = trialResult(trial, targets.get(trial.targetId));
     const key = JSON.stringify([trial.targetId, trial.step]);
     if (result.status !== 'measured' || seen.has(key)) continue;

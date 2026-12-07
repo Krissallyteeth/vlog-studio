@@ -55,3 +55,15 @@ describe('label → value matching', () => {
     expect(m.ctr).toMatchObject({ status: 'ok', value: 0.175 });
   });
 });
+
+describe('the "实时" badge on a card corner', () => {
+  it('is not taken as the value when read as "买 1"', () => {
+    const lines = [
+      { words: [...chars('点赞数', 220, 100), w('。', 290, 96, 40, 8), w('买', 300, 96, 50, 12), w('1', 314, 96, 45, 8), ...chars('评论数', 420, 100), w('买', 500, 96, 50, 12), w('呆', 514, 96, 40, 12)] },
+      { words: [w('10', 220, 140, 95, 28, 30), w('0', 420, 140, 95, 14, 30)] },
+    ];
+    const r = extractMetrics(lines);
+    expect(r.values.likes).toMatchObject({ status: 'ok', value: 10 });
+    expect(r.values.comments).toMatchObject({ status: 'ok', value: 0 });
+  });
+});

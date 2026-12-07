@@ -4,7 +4,8 @@ import { addDays } from '../../lib/dates.js';
 import { adviceAt } from '../../xhs/ad-advice.js';
 import { fmt, yuan } from '../../xhs/format.js';
 import { RATES } from '../../xhs/funnel.js';
-import { laterPost, nextTrial, trialResult } from '../../xhs/trials.js';
+import { laterPost, nextTrial, trialFormat, trialResult } from '../../xhs/trials.js';
+import { MIN_COMPARE, isImage, isValidRecord } from '../../xhs/note-format.js';
 import { writeTrial } from '../../xhs/db.js';
 import { notifyChanged } from '../../xhs/store.js';
 import { reasonText, verdictBadge } from './ad-flow.js';
@@ -52,8 +53,11 @@ function trialHtml(trial, posts, projects, model) {
   const target = posts.find((p) => p.id === trial.targetId);
   const result = trialResult(trial, target);
   const m = metricName(trial.metric);
-  const evidence = text('today.evidence', { m, before: value(trial.metric, trial.before), base: value(trial.metric, trial.reference), v: trial.version });
-  const track = model.edit.steps[trial.step];
+  const image = trialFormat(trial) === 'image';
+  // 图文 wording: "다음 图文", compared with my earlier 图文 instead of the video baseline.
+  const k = (key) => (image ? `${key}Image` : key);
+  const evidence = text(k('today.evidence'), { m, before: value(trial.metric, trial.before), base: value(trial.metric, trial.reference), v: trial.version });
+  const track = image ? null : model.edit.steps[trial.step];
   const summary = track?.n ? text('fn.track', { m: track.improved, n: track.n, verdict: t('lr.edit.v.' + track.verdict) }) : '';
   const project = projects.find((p) => p.id === trial.projectId);
   const selectProject = projects.length ? `<label class="field"><span class="field-label">${text('post.linkProject')}</span><select class="input" data-trial-project><option value="">${text('post.noProject')}</option>${options(projects.map((p) => [p.id, p.name]), trial.projectId)}</select></label>` : '';
@@ -61,12 +65,12 @@ function trialHtml(trial, posts, projects, model) {
   const suggested = targets.filter((p) => trial.projectId && p.projectId === trial.projectId);
   const selectTarget = `<label class="field"><span class="field-label">${text('today.target')}</span><select class="input" data-trial-target><option value="">${text('today.later')}</option>${options(targets.map((p) => [p.id, p.title]), trial.targetId || (suggested.length === 1 ? suggested[0].id : ''))}</select></label>`;
   let controls;
-  if (!saved) controls = selectProject + button('plan', 'today.plan', true) + button('skip', 'today.skip');
-  else if (trial.status === 'planned') controls = selectTarget + button('apply', 'today.apply', true) + button('skip', 'today.skip');
+  if (!saved) controls = selectProject + button('plan', k('today.plan'), true) + button('skip', 'today.skip');
+  else if (trial.status === 'planned') controls = selectTarget + button('apply', k('today.apply'), true) + button('skip', 'today.skip');
   else if (trial.status === 'skipped') controls = button('reopen', 'today.reopen');
   else {
     const msg = result.status === 'measured'
-      ? text('today.result', { m, before: value(trial.metric, trial.before), after: value(trial.metric, result.value) })
+      ? text(k('today.result'), { m, before: value(trial.metric, trial.before), after: value(trial.metric, result.value) })
       : text('today.' + result.status);
     controls = `<p class="font-semibold">${msg}</p>${target ? `<a class="link-btn" href="${captureUrl(target.id, 'd1')}">${text('today.enter', { stage: 'D+1' })}</a>` : ''}
       ${selectTarget}${button('link', 'today.link')}${button('reopen', 'today.undo')}`;
@@ -78,10 +82,15 @@ function trialHtml(trial, posts, projects, model) {
     ${summary ? `<p>${summary}</p>` : ''}<div class="flex flex-wrap items-end gap-2">${controls}</div></div>`;
 }
 
-export function dashboardTasks(posts, projects, trials, baseline, model, today) {
-  const ads = todayAds(posts, baseline, model, today);
-  const suggestion = nextTrial(posts, baseline, model);
-  const records = [...trials].sort((a, b) => b.sourceDate.localeCompare(a.sourceDate));
+/**
+ * The dashboard's top cards, following its [전체 | 영상 | 图文] view: 图文 shows the 图文 ad decisions
+ * and a suggestion for the next 图文 (from my earlier 图文); 영상 and 전체 keep the video track's.
+ */
+export function dashboardTasks(posts, projects, trials, baseline, model, today, view = 'video') {
+  const format = view === 'image' ? 'image' : 'video';
+  const ads = todayAds(posts, baseline, model, today).filter((r) => view === 'all' || isImage(r.post) === (format === 'image'));
+  const suggestion = nextTrial(posts, baseline, model, format);
+  const records = trials.filter((r) => trialFormat(r) === format).sort((a, b) => b.sourceDate.localeCompare(a.sourceDate));
   if (suggestion && !records.some((r) => r.sourceId === suggestion.sourceId)) records.unshift(suggestion);
   const byId = new Map(posts.map((p) => [p.id, p]));
   const outcome = (r) => trialResult(r, byId.get(r.targetId));
@@ -90,13 +99,16 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today) 
   const latestResult = records.find((r) => outcome(r).status === 'measured');
   const history = records.filter((r) => r !== featured);
   const card = (r) => trialHtml(r, posts, projects, model);
+  // Nothing to suggest: why. A 图文 needs earlier valid 图文 to be compared with.
+  const validImages = posts.filter((p) => isImage(p) && isValidRecord(p)).length;
+  const emptyKey = format === 'image' ? (validImages <= MIN_COMPARE ? 'today.noImageBase' : 'today.noCheck') : baseline ? 'today.noCheck' : 'today.noBaseline';
   const html = `<div class="grid gap-3 mb-4 md:grid-cols-2" id="today-tasks">
     <section class="card"><h2 class="text-[18px] font-bold">${text('today.ads')}</h2><p class="text-[12px] text-muted">${esc(today)}</p>
       ${ads.length ? `<ul class="mt-2 text-[14px]">${adRow(ads[0])}</ul>${ads.length > 1 ? `<details><summary class="link-btn">${text('today.moreAds', { n: ads.length - 1 })}</summary><ul class="text-[14px]">${ads.slice(1).map(adRow).join('')}</ul></details>` : ''}` : `<p class="mt-2">${text('today.noAds')}</p>`}
       <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a></section>
-    <section class="card text-[14px]"><h2 class="mb-2 text-[18px] font-bold">${text('today.next')}</h2>
-      ${featured ? card(featured) : `<p>${text(baseline ? 'today.noCheck' : 'today.noBaseline')}</p><a class="link-btn" href="#/ocr">${text('nav.ocr')}</a>`}
-      ${latestResult ? `<p class="mt-3 border-t border-line pt-2"><b>${text('today.last')}</b> · <a class="link-btn" href="${postUrl(latestResult.targetId)}">${esc(byId.get(latestResult.targetId)?.title)}</a><br>${text('today.result', { m: metricName(latestResult.metric), before: value(latestResult.metric, latestResult.before), after: value(latestResult.metric, outcome(latestResult).value) })}</p>` : ''}
+    <section class="card text-[14px]"><h2 class="mb-2 text-[18px] font-bold">${text(format === 'image' ? 'today.nextImage' : 'today.next')}</h2>
+      ${featured ? card(featured) : `<p>${text(emptyKey)}</p><a class="link-btn" href="#/ocr">${text('nav.ocr')}</a>`}
+      ${latestResult ? `<p class="mt-3 border-t border-line pt-2"><b>${text('today.last')}</b> · <a class="link-btn" href="${postUrl(latestResult.targetId)}">${esc(byId.get(latestResult.targetId)?.title)}</a><br>${text(format === 'image' ? 'today.resultImage' : 'today.result', { m: metricName(latestResult.metric), before: value(latestResult.metric, latestResult.before), after: value(latestResult.metric, outcome(latestResult).value) })}</p>` : ''}
       ${history.length ? `<details class="mt-3" data-trial-history><summary class="cursor-pointer">${text('today.history', { n: history.length })}</summary><div></div></details>` : ''}</section></div>`;
   function bind(root) {
     const older = root.querySelector('[data-trial-history]');

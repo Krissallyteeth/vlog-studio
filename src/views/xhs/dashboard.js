@@ -153,7 +153,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   };
   const kpi = (label, value, sub = '', cls = '') => `<div class="kpi ${cls}"><p class="kpi-label">${esc(label)}</p><p class="kpi-value">${esc(value)}</p>${sub ? `<p class="text-[11px] opacity-75">${esc(sub)}</p>` : ''}</div>`;
   const empty = !all.length;
-  const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, todayString());
+  const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, todayString(), view);
   const pct = (v) => (v == null ? '–' : `${(v * 100).toFixed(2)}%`);
   const trendCls = (v) => (v == null ? '' : v > 0.2 ? 'cf-good' : v < -0.2 ? 'cf-bad' : 'cf-mid');
   const followersKpi = kpi(t('dash.k.followers'), counts.length ? `+${followersD1}` : '–', [t('today.recorded', { n: counts.length, total: shown.length }), fanGrowth == null ? '' : t('dash.k.followersSub', { n: fanGrowth >= 0 ? `+${fanGrowth}` : fanGrowth })].filter(Boolean).join(' · '));

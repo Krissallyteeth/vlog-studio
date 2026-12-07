@@ -260,6 +260,11 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       if (state.extras.publishedAt) {
         $('#ocr-new-date', root).value = state.extras.publishedAt.slice(0, 10);
         $('#ocr-new-time', root).value = state.extras.publishedAt.slice(11, 16);
+      } else if (!state.extras.snapshotDerived && /T00:00$/.test(state.extras.snapshotAt ?? '')) {
+        // No publish time read, but the data cut ("数据更新至 12-06 00:00") is midnight after the
+        // publish day for D+1 (two days after for D+2): the publish date, better than "yesterday".
+        const back = state.stage === 'd1' ? 1 : 2;
+        $('#ocr-new-date', root).value = new Date(Date.parse(`${state.extras.snapshotAt.slice(0, 10)}T00:00:00Z`) - back * 86400000).toISOString().slice(0, 10);
       }
     }
     state.choice = {};

@@ -70,10 +70,18 @@ const box = (ws) => ({
 function numberTokens(line, labelWords) {
   const out = [];
   let cur = null;
+  let prev = '';
   for (const w of line.words) {
+    const before = prev;
+    prev = toHalf(w.text).replace(/\s+/g, '');
     if (labelWords.has(w)) {
       cur = null;
       continue; // the "2" of "2秒退出率" is part of a label, not a value
+    }
+    // The small "实时" badge on a card's corner is read as "买 1" / "实 1": not a value.
+    if (/^[实买]$/.test(before) && /^[1lI|]$/.test(prev)) {
+      cur = null;
+      continue;
     }
     const tx = toHalf(w.text).replace(/\s+/g, '');
     const numberish = /^[\d.,:%+\-万wWkK秒s分]+$/.test(tx) && /\d|%|万|秒/.test(tx);

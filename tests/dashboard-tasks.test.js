@@ -72,3 +72,27 @@ describe('daily feedback', () => {
     expect(todayAds([post], null, null, '2026-01-04')).toEqual([]);
   });
 });
+
+describe('the next-post card follows the 영상/图文 view', () => {
+  // Synthetic: two videos and three 图文 (the latest 图文 has a weak cover click rate).
+  const v = (i, d) => normalizePost({ id: `v${i}`, date: d, validity: '유효', format: 'video', d1: { exposure: 1000, views: 100, exit2s: 0.6 } });
+  const img = (i, d, ctr) => normalizePost({ id: `i${i}`, date: d, validity: '유효', format: 'image', d1: { exposure: 1000, views: Math.round(1000 * ctr), ctr } });
+  const posts = [v(1, '2026-01-01'), img(1, '2026-01-02', 0.12), img(2, '2026-01-03', 0.11), v(2, '2026-01-04'), img(3, '2026-01-05', 0.05)];
+  const baseline = { version: 1, postIds: [], medians: { exit2s: 0.2 } };
+
+  it('suggests from the latest video for the video view and from the latest 图文 for the 图文 view', () => {
+    expect(nextTrial(posts, baseline, null)).toMatchObject({ sourceId: 'v2', metric: 'exit2s', version: 1 });
+    const image = nextTrial(posts, null, null, 'image');
+    expect(image).toMatchObject({ sourceId: 'i3', format: 'image', metric: 'ctr', before: 0.05, version: null });
+    expect(image.reference).toBeCloseTo(0.115);
+  });
+
+  it('waits for enough earlier 图文, and links a 图文 suggestion only to a later 图文', () => {
+    expect(nextTrial(posts.slice(0, 2), null, null, 'image')).toBeNull();
+    const trial = { ...nextTrial(posts, null, null, 'image'), status: 'applied' };
+    const laterVideo = normalizePost({ id: 'v3', date: '2026-01-06', validity: '유효', format: 'video', d1: { ctr: 0.2 } });
+    const laterImage = normalizePost({ id: 'i4', date: '2026-01-06', validity: '유효', format: 'image', d1: { ctr: 0.09 } });
+    expect(trialResult({ ...trial, targetId: 'v3' }, laterVideo).status).toBe('waiting');
+    expect(trialResult({ ...trial, targetId: 'i4' }, laterImage)).toMatchObject({ status: 'measured', improved: true });
+  });
+});
