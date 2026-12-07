@@ -8,13 +8,14 @@ import { icon } from '../../ui/icons.js';
 import { deleteOne, getAll, putMany } from '../../xhs/db.js';
 import { fmt, parseInput, toEditText } from '../../xhs/format.js';
 import { INPUT_METRICS, METRIC } from '../../xhs/metrics.js';
-import { extractMetrics, mergeResults } from '../../xhs/ocr-parse.js';
+import { confirmByPeer, extractMetrics, mergeResults } from '../../xhs/ocr-parse.js';
 import { metricLines, noteExtras } from '../../xhs/ocr-note.js';
 import { noteMetaHtml } from './note-meta.js';
 import { ordered } from '../../xhs/stats.js';
 import { listPosts, normalizeAd, normalizePost, savePosts } from '../../xhs/store.js';
 import { adInWindow } from '../../xhs/ad-report.js';
 import { xhsPage } from './shell.js';
+import { FORMATS } from '../../xhs/note-format.js';
 
 /*
  * Screenshot → numbers: upload → recognise → review against the image → edit → confirm → save.
@@ -64,10 +65,11 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
             <div class="segmented segmented-2" role="radiogroup"><button type="button" class="seg" data-stage="d1">D+1</button><button type="button" class="seg" data-stage="d2">D+2</button></div></div>
         </div>
         <div id="ocr-adask"></div>
-        <div id="ocr-new" class="mt-3 hidden grid gap-3 sm:grid-cols-3">
+        <div id="ocr-new" class="mt-3 hidden grid gap-3 sm:grid-cols-4">
           <label class="field"><span class="field-label">배포내용</span><input class="input" id="ocr-new-title" /></label>
           <label class="field"><span class="field-label">배포일자</span><input class="input" type="date" id="ocr-new-date" value="${yesterday}" /></label>
           <label class="field"><span class="field-label">배포시간</span><input class="input" type="time" id="ocr-new-time" value="${esc(usualTime)}" /></label>
+          <label class="field"><span class="field-label">${esc(t('nf.field'))}</span><select class="input" id="ocr-new-format">${FORMATS.map((f) => `<option value="${f}">${esc(t(`nf.${f}`))}</option>`).join('')}</select></label>
         </div>
         <div class="drop-target mt-3 rounded-[14px] border-2 border-dashed border-line p-4 text-center" id="ocr-drop">
           <div class="drop-overlay" aria-hidden="true">${icon('upload', 'size-6')}<span>${esc(t('ocr.dropHere'))}</span></div>
@@ -152,6 +154,8 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     state.merged = mergeResults(state.images.filter((im) => im.status === 'done').map((im) => im.result));
     // Title, publish time, data cut, peer rank, sources, audience from the same screenshots.
     state.extras = noteExtras(state.images.filter((im) => im.status === 'done' && im.lines).map((im) => im.lines));
+    // A card left "check" that the note's 同类 comparison sheet reads the same is confirmed.
+    state.merged = confirmByPeer(state.merged, state.extras.peer);
     // Video length from the retention chart (its time marks split the video in four): the
     // average watch ratio can then be calculated.
     if (!state.merged.duration && state.extras.duration) {
@@ -251,7 +255,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     if (state.postId === 'new') {
       const title = $('#ocr-new-title', root).value.trim();
       if (!title) return toast(t('ocr.needTitle'), { tone: 'error' });
-      target = normalizePost({ title, date: $('#ocr-new-date', root).value, time: $('#ocr-new-time', root).value, validity: '미확인', no: Math.max(0, ...posts.map((p) => p.no ?? 0)) + 1 });
+      target = normalizePost({ title, date: $('#ocr-new-date', root).value, time: $('#ocr-new-time', root).value, validity: '미확인', format: $('#ocr-new-format', root).value, no: Math.max(0, ...posts.map((p) => p.no ?? 0)) + 1 });
     }
     const changes = Object.entries(values).map(([k, v]) => ({ k, before: target[state.stage][k], after: v })).filter((c) => c.before !== c.after);
     const ok = await openSheet({

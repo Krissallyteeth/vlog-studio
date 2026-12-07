@@ -25,8 +25,9 @@ export const RATES = {
   shareRate: (s) => ratio(s.shares, s.views),
   followRate: (s) => ratio(s.newFollowers, s.views),
 };
-const BAND = { saveRate: 0.1, shareRate: 0.1, followRate: 0.1 };
-const bandOf = (k) => METRIC[k]?.band ?? BAND[k];
+// avgWatch has no colour band in the sheet (seconds depend on the length); ±10 % like the rates.
+const BAND = { saveRate: 0.1, shareRate: 0.1, followRate: 0.1, avgWatch: 0.1 };
+const bandOf = (k) => METRIC[k]?.band ?? BAND[k] ?? 0.1;
 const dirOf = (k) => METRIC[k]?.dir ?? 1;
 
 export const STEPS = [
@@ -38,8 +39,8 @@ export const STEPS = [
   { key: 'follow', metrics: ['followRate'] },
 ];
 export const MAX_CHECKS = 2;
-/** 图文 has no watching steps: 노출 → 클릭 → 반응 → 팔로우. */
-export const IMAGE_STEPS = STEPS.filter((s) => s.key !== 'opening' && s.key !== 'depth');
+/** 图文: the same steps; its depth is the watch time itself (no video length, so no ratio). */
+export const IMAGE_STEPS = STEPS.map((s) => (s.key === 'depth' ? { ...s, metrics: ['avgWatch', 'completion'] } : s));
 
 /** All values of a post at a stage, including the per-view rates. */
 export function funnelValues(post, which = 'd1') {

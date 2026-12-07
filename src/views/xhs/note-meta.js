@@ -10,7 +10,7 @@ import { channelFindings } from '../../xhs/channels.js';
  * time window, the platform's own peer comparison, traffic sources and audience.
  */
 
-const SRC = ['home', 'videoRec', 'search', 'followPage', 'other'];
+const SRC = ['home', 'videoRec', 'search', 'followPage', 'profile', 'other'];
 const pct = (v) => `${Math.round(v * 1000) / 10}%`;
 const top = (o, n) => Object.entries(o ?? {}).sort((a, b) => b[1] - a[1]).slice(0, n);
 

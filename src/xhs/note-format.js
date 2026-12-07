@@ -1,8 +1,9 @@
 /*
  * Note format: video (영상) or 图文 (image post).
  *
- * The two formats are judged on different scales: an image post has no 2-second exit, 5-second
- * completion or watch time, and its click and save habits differ from a video's. So every video
+ * The two formats are judged on different scales. The platform plays a 图文 like a slideshow (with
+ * music), so it has a 5-second completion, watch time and completion of its own, but they do not
+ * mean what a video's do, and its click and save habits differ too. So every video
  * analysis (fixed baseline, funnel, editing checks, learning …) uses video posts only (`isValid` in
  * stats.js), and an image post is compared only with my earlier image posts. The two formats meet
  * in one place: `formatCompare`, on the metrics both have — an observation, never a cause.
@@ -17,9 +18,12 @@ export const isImage = (p) => noteFormat(p) === 'image';
 export const isVideo = (p) => !isImage(p);
 export const sameFormat = (posts, post) => posts.filter((p) => noteFormat(p) === noteFormat(post));
 
-/** Metrics that only a video has; an image post leaves them blank (not 0). */
-export const VIDEO_ONLY = ['exit2s', 'retain5s', 'danmaku', 'duration', 'avgWatch', 'avgWatchRatio', 'plays60s', 'completion'];
-export const hasMetric = (post, key) => isVideo(post) || !VIDEO_ONLY.includes(key);
+/**
+ * Rows a 图文 shows only when they hold a value: not seen on a 图文 data screen so far (no video
+ * length, so no watch ratio; 2-second exit not confirmed yet).
+ */
+export const IMAGE_IF_PRESENT = ['exit2s', 'duration', 'avgWatchRatio'];
+export const hasMetric = (post, key) => isVideo(post) || !IMAGE_IF_PRESENT.includes(key) || [post?.d1, post?.d2].some((s) => s?.[key] != null);
 
 /** A valid natural-reaction record of either format (stats.isValid is the video track). */
 export const isValidRecord = (p) => p?.validity === '유효';

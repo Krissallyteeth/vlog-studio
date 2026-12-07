@@ -86,7 +86,7 @@ export function metricLines(lines) {
 // Popup headings of the diagnosis cards → the metric they rank.
 const DIAG = { 流量转化: 'ctr', 开头吸引力: 'retain5s', 互动表现: 'interactionRate', 内容深度: 'avgWatch' };
 const LABEL = { 封面点击率: 'ctr', '5秒完播率': 'retain5s', 互动率: 'interactionRate', 平均观看时长: 'avgWatch' };
-const SOURCES = { 首页推荐: 'home', 视频推荐: 'videoRec', 搜索: 'search', 关注页面: 'followPage', 其他来源: 'other' };
+const SOURCES = { 首页推荐: 'home', 视频推荐: 'videoRec', 搜索: 'search', 关注页面: 'followPage', 个人主页: 'profile', 其他来源: 'other' };
 const AGES = ['<18', '18-24', '25-34', '35-44', '>44'];
 // City rows: only names known here are kept (a misread name such as "每仆" for 海外 is left out).
 const CITIES = new Set('海外 北京 上海 广州 深圳 成都 杭州 重庆 武汉 西安 南京 天津 苏州 长沙 郑州 青岛 海口 三亚 香港 澳门 台北 厦门 昆明 贵阳 沈阳 大连 哈尔滨 济南 合肥 福州 南宁 宁波 东莞 佛山 无锡 长春 石家庄 太原 南昌 兰州 乌鲁木齐 呼和浩特 银川 西宁 拉萨 珠海 温州 泉州 烟台 徐州 常州 绍兴 嘉兴 金华 台州 惠州 中山 江门 湛江 汕头 洛阳 襄阳 宜昌 桂林 柳州 遵义 绵阳 三亚 儋州 万宁 文昌 琼海'.split(' '));
@@ -114,6 +114,7 @@ function postTime(text, day) {
  */
 export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = {}) {
   const out = { peer: {}, sources: {}, audience: { gender: {}, age: {}, city: {}, interest: {} } };
+  const ageLoose = {};
   // "数据更新至 11-07 00:00": its date is the day the screenshots were taken (to place "昨天"). The
   // metric cards' own cut is often too faint to read; the audience one ("观众画像 … 07:00") is not
   // the metrics' cut.
@@ -174,6 +175,10 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
       } else if (section === 'age' && pct) {
         const a = AGES.find((x) => tx.startsWith(x));
         if (a) out.audience.age[a] ??= p100(pct[1]);
+      } else if (section === 'age') {
+        const a = AGES.find((x) => tx.startsWith(x));
+        const loose = a && /(\d{1,2})$/.exec(tx.slice(a.length));
+        if (loose) ageLoose[a] ??= p100(loose[1]);
       } else if ((section === 'city' || section === 'interest') && pct) {
         // The name: the words at the left edge only (the bar after it reads as junk characters);
         // interests are matched to the known names, a doubtful one is left out.
@@ -215,6 +220,12 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
     if (common.length >= Math.min(title.length, c.length) * 0.7) title = common;
   }
   if (title) out.title = title.replace(/\s*\|+\s*/g, ' | ').replace(/\s+/g, ' ').trim();
+  // An age share read without its "%": kept only when it is the one missing and the others leave exactly it.
+  const ageMissing = AGES.filter((a) => !isNum(out.audience.age[a]));
+  if (ageMissing.length === 1 && isNum(ageLoose[ageMissing[0]]) && Object.keys(out.audience.age).length >= 3) {
+    const rest = 1 - Object.values(out.audience.age).reduce((x, y) => x + y, 0);
+    if (Math.abs(rest - ageLoose[ageMissing[0]]) <= 0.011) out.audience.age[ageMissing[0]] = ageLoose[ageMissing[0]];
+  }
   // Interests are listed from the largest share down: a share smaller than one listed below it was misread.
   const ints = Object.entries(out.audience.interest);
   out.audience.interest = Object.fromEntries(ints.filter(([, v], i) => !ints.slice(i + 1).some(([, w]) => w > v)));
@@ -243,7 +254,23 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
   for (const b of unplaced) {
     const vr = b.sameCount || (isNum(b.exposure) && b.exposure === b.views);
     const key = vr ? 'videoRec' : isNum(b.conv) ? 'home' : null;
-    if (key && !channels[key]) place(b, key);
+    // The same block scrolled over two screenshots (same exposure and views): joined.
+    const same = key && channels[key] && channels[key].exposure === b.exposure && channels[key].views === b.views;
+    if (key && (!channels[key] || same)) {
+      const { rateRaw, shareRaw, conf, sameCount, ...rest } = b;
+      channels[key] = { ...rest, ...channels[key], derived: [...new Set([...(channels[key]?.derived ?? []), ...(rest.derived ?? [])])] };
+      if (!channels[key].derived.length) delete channels[key].derived;
+    }
+  }
+  // The selected channel's row in the source list is highlighted and often not read. Its share is in
+  // its detail block ("占总观看 60%"); it is used only when the listed shares leave exactly that.
+  for (const [key, c] of Object.entries(channels)) {
+    if (isNum(out.sources[key]) || !isNum(c.shareViews) || !Object.keys(out.sources).length) continue;
+    const rest = 1 - Object.values(out.sources).reduce((x, y) => x + y, 0);
+    if (Math.abs(rest - c.shareViews) <= 0.002) {
+      out.sources[key] = c.shareViews;
+      out.sourcesDerived = [...(out.sourcesDerived ?? []), key];
+    }
   }
   if (Object.keys(channels).length) out.channels = channels;
   // The platform cuts D+1 data at midnight after the publish day (shown the next morning at 9).
@@ -294,11 +321,13 @@ export function channelBlocks(linesPerImage) {
         b.shareViews ??= p100(m[2]);
         b.shareRaw ??= m[2];
       }
-      const pair = /平均观看时长.*点赞/.test(tx) ? ['avgWatch', 'likes', '点赞'] : /评论.*收藏/.test(tx) ? ['comments', 'favs', '收藏'] : null;
+      const pair = /平均观看时长/.test(tx) ? ['avgWatch', 'likes', '点赞'] : /评论.*收藏/.test(tx) ? ['comments', 'favs', '收藏'] : null;
       if (pair && lines[i + 1]) {
         const lw = l.words.filter((w) => w.bbox);
         const leftX = lw[0]?.bbox.x0;
-        const rightX = lw.find((w) => w.text.includes(pair[2][0]))?.bbox.x0;
+        // The right label can be misread ("点赞" as "mEE"): then the first word in the right half.
+        const mid = Math.max(...lw.map((w) => w.bbox.x1)) / 2;
+        const rightX = lw.find((w) => w.text.includes(pair[2][0]))?.bbox.x0 ?? lw.find((w) => w.bbox.x0 > mid && w.bbox.x0 > leftX + 100)?.bbox.x0;
         if (!isNum(leftX) || !isNum(rightX)) return;
         for (const w of lines[i + 1].words.filter((x) => x.bbox)) {
           const v = /^(\d+(?:\.\d+)?)/.exec(w.text.replace(/[^\d.]/g, ''));
@@ -399,7 +428,7 @@ function lcs(a, b) {
   return out;
 }
 
-const AI_END = /该结果于|小时后可重新|评论总结|数据更新至|^@?(首页推荐|视频推荐|搜索|关注页面|其他来源)\d|性别分布/;
+const AI_END = /该结果于|小时后可重新|评论总结|数据更新至|^@?(首页推荐|视频推荐|搜索|关注页面|个人主页|其他来源)\d|性别分布/;
 /**
  * The platform's own written analysis (marked "ai" in the app), kept as read:
  *  metrics: { ctr: { now, why, tip } … } from the diagnosis popups (现状 · 原因分析 · 建议),

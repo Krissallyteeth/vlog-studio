@@ -197,3 +197,20 @@ export function mergeResults(results) {
   }
   return out;
 }
+
+/**
+ * The note's own value in a 同类 comparison sheet ("平均观看时长 20.5秒 · 同类中位数 …") is a second
+ * read of the same metric. A card left "check" is confirmed when one of its reads says the same
+ * number (平均观看时长's "秒" is often read as "%": 20.5% = 20.5 s). A card that was not on the
+ * screenshots at all is not filled from it: only confirmed.
+ */
+export function confirmByPeer(merged, peer = {}) {
+  const out = { ...merged };
+  for (const [key, p] of Object.entries(peer ?? {})) {
+    const m = out[key];
+    if (!m || m.status !== 'check' || typeof p?.value !== 'number') continue;
+    const same = (m.options ?? []).find((o) => typeof o.candidate === 'number' && (Math.abs(o.candidate - p.value) < 1e-9 || (key === 'avgWatch' && Math.abs(o.candidate * 100 - p.value) < 1e-6)));
+    if (same) out[key] = { status: 'ok', value: p.value, from: [{ ...same, value: p.value, peer: true }] };
+  }
+  return out;
+}

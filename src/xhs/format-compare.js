@@ -14,8 +14,8 @@ import { median, ordered, relDiff } from './stats.js';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
-export const COMPARE_KEYS = ['exposure', 'views', 'ctr', 'interactionRate', 'saveRate', 'shareRate', 'followRate'];
-const BAND = { saveRate: 0.1, shareRate: 0.1, followRate: 0.1 };
+export const COMPARE_KEYS = ['exposure', 'views', 'ctr', 'retain5s', 'avgWatch', 'interactionRate', 'saveRate', 'shareRate', 'followRate'];
+const BAND = { saveRate: 0.1, shareRate: 0.1, followRate: 0.1, avgWatch: 0.1 };
 const bandOf = (k) => METRIC[k]?.band ?? BAND[k];
 const dirOf = (k) => METRIC[k]?.dir ?? 1;
 

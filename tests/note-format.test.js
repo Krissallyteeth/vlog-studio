@@ -25,12 +25,15 @@ describe('format field', () => {
     expect(normalizePost({ format: 'other' }).format).toBe('video');
     expect(noteFormat({})).toBe('video');
   });
-  it('图文 leaves the video track and hides video-only metrics', () => {
+  it('图文 leaves the video track; it keeps its own watch metrics, a watch ratio only when present', () => {
     expect(isValid(image(1))).toBe(false);
     expect(isValid(video(1))).toBe(true);
-    expect(hasMetric(image(1), 'retain5s')).toBe(false);
-    expect(hasMetric(image(1), 'favorites')).toBe(true);
-    expect(hasMetric(video(1), 'retain5s')).toBe(true);
+    expect(hasMetric(image(1), 'retain5s')).toBe(true); // the platform plays 图文 as a slideshow
+    expect(hasMetric(image(1), 'avgWatch')).toBe(true);
+    expect(hasMetric(image(1), 'avgWatchRatio')).toBe(false);
+    expect(hasMetric(image(1), 'exit2s')).toBe(false);
+    expect(hasMetric(image(1, { exit2s: 0.3 }), 'exit2s')).toBe(true);
+    expect(hasMetric(video(1), 'avgWatchRatio')).toBe(true);
   });
   it('survives Excel: re-import keeps it, the app column reads it, CSV writes it', () => {
     expect(mergeInto(image(1), normalizePost({ title: 'x' })).format).toBe('image');
@@ -58,7 +61,8 @@ describe('图文 funnel', () => {
     const f = postFunnel(post, [...vids, image(4), post], baseline);
     expect(f.status).toBe('imageBaseline');
     expect(f.ref.n).toBe(1);
-    expect(f.steps.map((s) => s.key)).toEqual(['traffic', 'click', 'engage', 'follow']);
+    expect(f.steps.map((s) => s.key)).toEqual(['traffic', 'click', 'opening', 'depth', 'engage', 'follow']);
+    expect(f.steps.find((s) => s.key === 'depth').metrics.map((m) => m.key)).toEqual(['avgWatch', 'completion']);
   });
 
   it('compares with earlier 图文 only, for reference under three', () => {
@@ -81,9 +85,18 @@ describe('图文 funnel', () => {
     expect(f.ref.n).toBe(1);
   });
 
+  it('judges the 图文 opening and watch time among 图文', () => {
+    const post = image(10, { retain5s: 0.2, avgWatch: 8 });
+    const prev = [4, 5, 6].map((i) => image(i, { retain5s: 0.5, avgWatch: 15, completion: 0.2 }));
+    const f = postFunnel(post, [...prev, post], null);
+    expect(f.checks.map((c) => c.step)).toEqual(['opening', 'depth']);
+    expect(f.checks.map((c) => c.check)).toEqual(['imgOpening', 'imgDepth']);
+    expect(f.steps.find((s) => s.key === 'depth').metrics[0]).toMatchObject({ key: 'avgWatch', base: 15, state: 'weak' });
+  });
+
   it('renders in every language without missing keys', () => {
-    const post = image(10, { ctr: 0.05 });
-    const posts = [image(4), image(5), image(6), post];
+    const post = image(10, { ctr: 0.05, retain5s: 0.1, avgWatch: 3 });
+    const posts = [...[4, 5, 6].map((i) => image(i, { retain5s: 0.5, avgWatch: 15 })), post];
     for (const lang of ['ko', 'en', 'zh']) {
       applyLang(lang);
       const html = funnelHtml(post, posts, null);
@@ -124,7 +137,8 @@ describe('영상 vs 图文', () => {
     expect(ctr.image.med).toBe(0.15);
     expect(ctr.verdict).toBe('imageBetter');
     expect(ctr.reference).toBe(true); // only two videos
-    expect(r.rows.map((x) => x.key)).not.toContain('retain5s');
+    expect(r.rows.map((x) => x.key)).toContain('retain5s');
+    expect(r.rows.map((x) => x.key)).not.toContain('completion');
     const c = formatConclusion(r);
     expect(c[0]).toMatchObject({ key: 'imageBetter', metric: 'saveRate' });
   });
