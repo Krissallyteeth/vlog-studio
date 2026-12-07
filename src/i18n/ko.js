@@ -2179,4 +2179,11 @@ export default {
   "today.moreAds": "다른 광고 할 일 {n}건",
   "today.pendingAd": "집행 기록 있음 · 기록된 지출 {price}",
   "today.addReport": "주문 결과 입력",
+  "dash.more": "자세히",
+  "dash.tab.ops": "운영 브리핑",
+  "dash.tab.advice": "광고 판단",
+  "dash.tab.exp": "실험 결과",
+  "dash.tab.posts": "최근 게시물 · 유형",
+  "dash.tab.learn": "학습 · 장기 비교",
+  "xp.waitShort": "비교 대기",
 };

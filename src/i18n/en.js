@@ -2179,4 +2179,11 @@ export default {
   "today.moreAds": "More ad tasks ({n})",
   "today.pendingAd": "Ad ran · Recorded spend {price}",
   "today.addReport": "Enter order result",
+  "dash.more": "Details",
+  "dash.tab.ops": "Operations",
+  "dash.tab.advice": "Ad decisions",
+  "dash.tab.exp": "Experiments",
+  "dash.tab.posts": "Recent posts · types",
+  "dash.tab.learn": "Learning · long term",
+  "xp.waitShort": "Waiting",
 };

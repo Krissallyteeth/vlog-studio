@@ -2179,4 +2179,11 @@ export default {
   "today.moreAds": "其他广告待办（{n}）",
   "today.pendingAd": "已投放 · 已记录支出 {price}",
   "today.addReport": "补录订单结果",
+  "dash.more": "详细",
+  "dash.tab.ops": "运营简报",
+  "dash.tab.advice": "推广判断",
+  "dash.tab.exp": "实验结果",
+  "dash.tab.posts": "近期笔记 · 类型",
+  "dash.tab.learn": "学习 · 长期对比",
+  "xp.waitShort": "待比较",
 };
