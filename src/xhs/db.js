@@ -67,13 +67,19 @@ export const getAll = (store) => run(store, 'readonly', (s) => s.getAll());
 export const getOne = (store, id) => run(store, 'readonly', (s) => s.get(id));
 
 /** Local write: records + outbox entries in one transaction. */
-export const putMany = (store, list) =>
+export const putMany = (store, list, expectedStamps) =>
   run(KIND[store] ? [store, 'outbox'] : store, 'readwrite', (stores) => {
     const [s, o] = Array.isArray(stores) ? stores : [stores];
     const at = now();
     for (const x of list) {
+      const id = idOf(store, x);
+      if (expectedStamps?.has(id)) {
+        s.get(id).onsuccess = (e) => {
+          if (e.target.result?.updatedAt !== expectedStamps.get(id)) s.transaction.abort();
+        };
+      }
       s.put(x);
-      if (o && queued(store, idOf(store, x))) o.put(entry(store, idOf(store, x), false, at));
+      if (o && queued(store, id)) o.put(entry(store, id, false, at));
     }
   });
 
@@ -90,7 +96,7 @@ export async function getMetaValue(key) {
 export const setMetaValue = (key, value) => putMany('meta', [{ key, value, updatedAt: Date.now() }]);
 
 /** Replaces whole stores (restore / delete-all); removed records are queued as deletions. */
-export const replaceStores = (data) => {
+export const replaceStores = (data, { restoreMode } = {}) => {
   const names = Object.keys(data);
   const synced = names.filter((n) => KIND[n]);
   return run([...names, ...(synced.length ? ['outbox'] : [])], 'readwrite', (stores) => {
@@ -98,18 +104,38 @@ export const replaceStores = (data) => {
     const at = now();
     names.forEach((name, i) => {
       const s = stores[i];
+      if (name === 'shots' && restoreMode) {
+        for (const shot of data.shots) {
+          s.get(shot.id).onsuccess = (event) => {
+            if (!event.target.result?.blob && shot.blob) s.put(shot);
+          };
+        }
+        return;
+      }
       const keep = new Set(data[name].map((x) => idOf(name, x)));
-      const fill = () => {
-        s.clear();
-        for (const x of data[name]) {
+      const fill = (removeIds = [], records = data[name]) => {
+        if (!restoreMode) s.clear();
+        else for (const id of removeIds) s.delete(id);
+        for (const x of records) {
           s.put(x);
           if (o && queued(name, idOf(name, x))) o.put(entry(name, idOf(name, x), false, at));
         }
       };
       if (!o || !KIND[name]) return fill();
       s.getAllKeys().onsuccess = (e) => {
-        for (const id of e.target.result) if (!keep.has(id) && queued(name, id)) o.put(entry(name, id, true, at));
-        fill();
+        const keys = e.target.result;
+        const removed = restoreMode === 'merge' ? [] : keys.filter((id) => !keep.has(id) && queued(name, id));
+        for (const id of removed) o.put(entry(name, id, true, at));
+        if (restoreMode === 'merge' && name === 'meta' && keys.includes('baselines')) {
+          s.get('baselines').onsuccess = (event) => {
+            const existing = event.target.result?.value;
+            const incoming = Array.isArray(existing) && existing.length
+              ? data.meta.filter((m) => m.key !== 'baselines' && m.key !== 'activeBaseline') : data.meta;
+            fill(removed, incoming);
+          };
+          return;
+        }
+        fill(removed);
       };
     });
   });
@@ -150,4 +176,28 @@ export async function closeXhsDB() {
   if (!dbPromise) return;
   (await dbPromise.catch(() => null))?.close();
   dbPromise = null;
+}
+
+// A separate synced meta record per recommendation avoids replacing unrelated trials.
+const trialPrefix = 'trial:';
+export const listTrials = () => run('meta', 'readonly', (s) =>
+  s.getAll(IDBKeyRange.bound(trialPrefix, trialPrefix + '\uffff'))).then((rows) => rows.map((row) => row.value));
+
+export async function writeTrial(trial, expectedRevision = 0) {
+  const db = await openXhsDB();
+  const key = trialPrefix + trial.sourceId;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['meta', 'outbox'], 'readwrite');
+    let saved = false;
+    const meta = tx.objectStore('meta');
+    meta.get(key).onsuccess = (event) => {
+      if ((event.target.result?.value?.revision ?? 0) !== expectedRevision) return;
+      const at = now();
+      meta.put({ key, value: { ...trial, revision: expectedRevision + 1 }, updatedAt: at });
+      tx.objectStore('outbox').put(entry('meta', key, false, at));
+      saved = true;
+    };
+    tx.oncomplete = () => resolve(saved);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
 }

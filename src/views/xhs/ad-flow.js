@@ -9,7 +9,7 @@ import { emph } from './insight-text.js';
 
 const VERDICT = { go: 'cf-good', hold: 'cf-mid', skip: 'cf-bad', unknown: 'bg-surface-2' };
 
-function reasonText(r) {
+export function reasonText(r) {
   const v = { ...r.vars };
   if (r.key === 'ctrWeak') {
     v.v = fmt('ctr', v.v);

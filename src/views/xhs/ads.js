@@ -236,7 +236,20 @@ export async function renderMore({ isCurrent }) {
       ${item('#/xhs/backup', 'archive', t('more.xhsBackup'), t('more.xhsBackupHint'))}
       ${item('#/new', 'plus', t('nav.new'), t('more.newProject'))}
       ${item('#/settings', 'archive', t('nav.settings'), t('more.settings'))}
+      <section class="card flex flex-wrap items-center gap-3"><span class="min-w-0 flex-1"><b class="block">${esc(t('pwa.checkTitle'))}</b><span class="text-[13px] text-muted tabular-nums">${esc(t('pwa.current', { v: __APP_VERSION__ }))}</span></span><button type="button" class="btn btn-secondary btn-sm" id="more-update">${esc(t('pwa.checkBtn'))}</button></section>
     </div>`,
+  });
+  // Installed apps have no reload button: look for a newer version on demand.
+  document.getElementById('more-update')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = t('pwa.checking');
+    const { checkForUpdate } = await import('../../pwa.js');
+    const res = await checkForUpdate();
+    if (res === 'updating') return toast(t('pwa.updating'));
+    btn.disabled = false;
+    btn.textContent = t('pwa.checkBtn');
+    toast(t(res === 'latest' ? 'pwa.latest' : 'pwa.unsupported'));
   });
   return { kind: 'more' };
 }

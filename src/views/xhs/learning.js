@@ -1,6 +1,6 @@
 import { t } from '../../i18n/index.js';
 import { esc, toast } from '../../ui/dom.js';
-import { getMetaValue, setMetaValue } from '../../xhs/db.js';
+import { getMetaValue, listTrials, setMetaValue } from '../../xhs/db.js';
 import { AREAS, learnModel, signature } from '../../xhs/learning.js';
 import { fmt } from '../../xhs/format.js';
 import { nowCst } from './ad-quote.js';
@@ -23,7 +23,8 @@ export async function loadLearning() {
 
 /** The model for a screen (locks applied). */
 export async function screenModel(posts, baseline) {
-  return learnModel(posts, baseline, await loadLearning());
+  const [state, trials] = await Promise.all([loadLearning(), listTrials()]);
+  return learnModel(posts, baseline, state, { trials });
 }
 
 /**
@@ -64,6 +65,8 @@ function levelName(f, level) {
   if (f === 'time') return t(`lr.time.${level}`);
   if (f === 'weekday') return t('date.weekdays')[Number(level)] ?? String(level);
   if (f === 'sponsored') return t(`lr.sponsored.${level}`);
+  if (f === 'videoOrient' || f === 'coverOrient') return t(`fmt.o.${level}`);
+  if (f === 'coverGrid') return t(`fmt.g.${level}`);
   return String(level);
 }
 const pctOrNum = (o, v) => (o === 'followRate' ? `${(v * 100).toFixed(2)}%` : String(Math.round(v)));

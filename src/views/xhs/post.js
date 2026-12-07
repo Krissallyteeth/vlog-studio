@@ -15,7 +15,8 @@ import { adTimeline } from '../../xhs/ad-advice.js';
 import { adComment } from '../../xhs/ad-comment.js';
 import { adInWindow } from '../../xhs/ad-report.js';
 import { adFlowHtml } from './ad-flow.js';
-import { emph, insightList } from './insight-text.js';
+import { emph, formatLabel, insightList } from './insight-text.js';
+import { formatCompare } from '../../xhs/format-insights.js';
 import { noteMetaHtml } from './note-meta.js';
 import { bindFunnel, funnelHtml } from './funnel.js';
 import { adSimHtml, bindAdSim } from './ad-sim.js';
@@ -27,6 +28,7 @@ import { relativeNote, xhsPage } from './shell.js';
 import { FORMATS, hasMetric, isImage } from '../../xhs/note-format.js';
 import { imageMedians } from '../../xhs/format-compare.js';
 import { bindFormatPicker, formatPickerHtml, formatView, inView } from './format-view.js';
+import { formatPickHtml, noteAdviceHtml, pickFormat } from './stage-notes.js';
 
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
@@ -169,6 +171,15 @@ export async function renderPost([id], { isCurrent, keepY }) {
     };
     return `<div class="mt-2"><p class="text-[12px] font-semibold">${esc(t('adc.title'))}</p><ul class="mt-1 flex flex-col gap-1">${items.map((x) => `<li class="rounded-[8px] px-2 py-1 leading-relaxed ${TONE[x.tone]}">${emph(text(x))}${x.ref ? ` <span class="badge bg-surface-2">${esc(t('ops.ref'))}</span>` : ''}</li>`).join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('adc.note'))}</p></div>`;
   };
+  // This post's format against other posts with the same / another choice (cover → click rate, video → views).
+  const formatCompareHtml = () => {
+    const rows = formatCompare(post, posts);
+    if (!rows.length) return '';
+    const v = (m, x) => (x == null ? '–' : fmt(m, x));
+    return `<ul class="mt-2 flex flex-col gap-1 text-[12px]">${rows
+      .map((r) => `<li class="rounded-[8px] bg-surface-2 px-2 py-1">${emph(r.same.n >= 2 || r.other.n >= 2 ? t('fmt.cmp', { dim: t(`fmt.${r.dim}`), level: formatLabel(r.dim, r.level), m: METRIC[r.metric].zh, mine: v(r.metric, r.value), same: v(r.metric, r.same.med), sn: r.same.n, other: v(r.metric, r.other.med), on: r.other.n }) : t('fmt.cmpFew', { dim: t(`fmt.${r.dim}`), level: formatLabel(r.dim, r.level) }))}</li>`)
+      .join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('fmt.cmpNote'))}</p>`;
+  };
   const adsHtml = () => `
     ${post.ads.length ? `<ul class="flex flex-col gap-2">${post.ads.map((a, i) => `<li class="rounded-[12px] bg-surface-2 p-3 text-[13px]">
       <div class="flex items-start justify-between gap-2"><div><b>${esc(a.stage || '–')}</b>${a.pending ? ` <span class="badge cf-mid" title="${esc(t('ads.pendingHelp'))}">${esc(t('ads.pending'))}</span>` : ''} · ${esc(a.executed ? t('ads.executed') : t('ads.notExecuted'))} · ${esc(yuan(a.spend) || '–')}${a.credit ? ` + ${esc(t('ads.credit'))} ${esc(yuan(a.credit))}` : ''}${a.needsReview ? ` <span class="badge cf-mid">${esc(t('ads.review'))}</span>` : ''}</div>
@@ -204,6 +215,8 @@ export async function renderPost([id], { isCurrent, keepY }) {
           <label class="field"><span class="field-label">${esc(t('oi.regionField'))}</span><select class="input" id="p-region">${regionOptions(post.shootRegion)}</select></label>
           <div class="field"><span class="field-label">推广判断</span><p>${esc([post.adDecisionD1, post.adAux, post.adDecisionD2].filter(Boolean).join(' / ') || '–')}</p></div>
         </div>
+        ${formatPickHtml(post, 'post-pick')}
+        ${formatCompareHtml()}
         <div class="mt-3"><p class="field-label">${esc(t('tt.subTypes'))} <span class="font-normal text-muted">${esc(t('tt.subTypesHelp'))}</span></p>
           <div class="mt-1 flex flex-wrap gap-1.5">${settings.contentTypes.filter((x) => x !== post.contentType && !SPONSOR_TYPES.includes(x)).map((x) => `<button type="button" class="pill ${post.subTypes.includes(x) ? 'cf-good' : 'pill-muted'}" aria-pressed="${post.subTypes.includes(x)}" data-subtype="${esc(x)}">${esc(x)}</button>`).join('')}</div>
           <label class="mt-2 flex items-center gap-2 text-[13px]"><input type="checkbox" id="p-sponsored" ${post.sponsored ? 'checked' : ''} /> <b>${esc(t('tt.sponsored'))}</b> <span class="text-muted">${esc(t('tt.sponsoredHelp'))}</span></label>
@@ -223,12 +236,16 @@ export async function renderPost([id], { isCurrent, keepY }) {
         ${post.screenshots.length ? `<p class="mt-2 text-[13px]"><a class="link-btn" href="#/ocr/${encodeURIComponent(post.id)}">${esc(t('post.shots', { n: post.screenshots.length }))}</a></p>` : ''}
         <div class="mt-3 flex flex-wrap gap-2">${['d1', 'd2'].map((w) => `<a class="btn btn-secondary btn-sm" href="#/ocr/${encodeURIComponent(post.id)}/${w}">${icon('scan', 'size-4')}${esc(t(Object.values(post[w] ?? {}).some((v) => v != null) ? 'post.reShot' : 'post.shot', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</a>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('post.reShotHelp'))}</p>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">${['d1', 'd2'].map((w) => `<label class="field"><span class="field-label">${esc(t('sn.noteLabel', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</span><textarea class="input min-h-[64px]" data-stage-note="${w}" rows="2" maxlength="1000" placeholder="${esc(t('sn.notePh'))}">${esc(post.stageNotes?.[w] ?? '')}</textarea></label>`).join('')}</div>
+        <p class="mt-1 text-[12px] text-muted">${esc(t('sn.noteHelpPost'))}</p>
       </section>
       <section class="card mt-3"><h2 class="section-step">4 · ${esc(t('post.s.ads'))}</h2>${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t('nf.adNote'))}</p>` : ''}${adFlowHtml(adTimeline(post, posts, baseline, { model }))}<div class="mt-2" id="p-ads">${adsHtml()}</div>${quotesHtml(post, posts, model)}${adSimHtml(posts, { post, baseline, model })}</section>
       <section class="card mt-3"><h2 class="section-step">5 · ${esc(t('post.s.analysis'))}</h2>
         ${funnelHtml(post, posts, baseline, 'd1', model)}
         ${image ? '' : insightList('pf', focus.items.filter((item) => item.key === 'profileConv'))}
         ${image ? '' : expHtml()}
+        ${noteAdviceHtml(post, 'd1', posts, settings.experiments)}
+        ${post.stageNotes?.d2 || Object.values(post.d2 ?? {}).some((v) => v != null) ? noteAdviceHtml(post, 'd2', posts, settings.experiments) : ''}
         ${noteMetaHtml(post.d1Meta, post, 'D+1', { posts })}${noteMetaHtml(post.d2Meta, post, 'D+2', { posts })}
         ${image ? '' : `<div class="mt-3">${reportHtml()}</div>`}</section>
       <button type="button" class="btn btn-ghost text-danger mt-4" id="p-delete">${icon('trash', 'size-4')}${esc(t('post.delete'))}</button>`,
@@ -248,6 +265,8 @@ export async function renderPost([id], { isCurrent, keepY }) {
     if (e.target.id === 'p-region') save({ shootRegion: e.target.value });
     if (e.target.id === 'p-validity') save({ validity: e.target.value });
     if (e.target.id === 'p-xnote') save({ experimentNote: e.target.value.trim() });
+    const sn = e.target.dataset?.stageNote;
+    if (sn) save({ stageNotes: { ...(post.stageNotes ?? {}), [sn]: e.target.value.trim() } });
     if (e.target.id === 'p-followers') {
       const raw = e.target.value.replace(/[,\s]/g, '');
       if (raw === '') return save({ followers: null });
@@ -289,6 +308,11 @@ export async function renderPost([id], { isCurrent, keepY }) {
       else if (idx < 0) ads.push(res);
       else ads[idx] = res;
       return save({ ads });
+    }
+    const fmtPick = e.target.closest('[data-post-pick]');
+    if (fmtPick) {
+      const next = pickFormat(post, fmtPick.dataset.postPick, fmtPick.dataset.v);
+      return save({ videoOrient: next.videoOrient, coverOrient: next.coverOrient, coverGrid: next.coverGrid });
     }
     if (e.target.closest('#p-ad-pending')) {
       // An ad ran before the D+2 cut, results to come (e.g. D+2 already uploaded before asking).

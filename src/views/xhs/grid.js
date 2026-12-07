@@ -178,7 +178,7 @@ export function createGrid(host, opts) {
     const text = initial ?? editText(col, current(row, col));
     td.classList.add('is-editing');
     if (col.options) {
-      td.innerHTML = `<select class="grid-input">${['', ...col.options].map((o) => `<option ${String(o) === String(current(row, col) ?? '') ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      td.innerHTML = `<select class="grid-input">${['', ...col.options].map((o) => `<option ${String(o) === String(editText(col, current(row, col)) ?? '') ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
     } else {
       td.innerHTML = `<input class="grid-input ${col.num ? 'text-right' : ''}" value="${esc(text)}" ${col.inputType ? `type="${col.inputType}"` : ''} />`;
     }

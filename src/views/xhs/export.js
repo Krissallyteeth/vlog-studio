@@ -117,8 +117,12 @@ export async function renderBackup({ isCurrent }) {
       ],
     });
     if (!mode) return;
-    if (mode === 'replace' && !(await confirmDialog({ title: t('restore.replaceTitle'), message: t('exp.replaceHint', { n: posts.length }), confirmText: t('restore.replace'), danger: true }))) return;
-    const r = await importAll(data, mode);
+    if (mode === 'replace' && !(await confirmDialog({ title: t('restore.replaceTitle'), message: t('exp.replaceHint', { n: posts.length }) + ' ' + t('today.restoreShots', { local: shots.length, file: data.shots?.length ?? 0 }), confirmText: t('restore.replace'), danger: true }))) return;
+    let r;
+    try { r = await importAll(data, mode); }
+    catch (err) {
+      return toast(err.message === 'not-xhs-backup' ? t('exp.notBackup') : t('common.saveFailed', { msg: err.message }), { tone: 'error' });
+    }
     toast(t('exp.restored', { n: r.posts }));
     navigate('/data', { replace: true });
   });

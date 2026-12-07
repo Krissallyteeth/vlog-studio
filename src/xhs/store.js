@@ -129,6 +129,16 @@ export function normalizeAdQuote(raw) {
   };
 }
 
+export const ORIENTS = ['portrait', 'landscape'];
+export const COVER_GRIDS = [1, 2, 3, 4];
+/** { videoOrient, coverOrient, coverGrid }: a cover layout only for a portrait cover. */
+export function postFormat(raw = {}) {
+  const videoOrient = ORIENTS.includes(raw.videoOrient) ? raw.videoOrient : '';
+  const coverOrient = ORIENTS.includes(raw.coverOrient) ? raw.coverOrient : '';
+  const grid = Number(raw.coverGrid);
+  return { videoOrient, coverOrient, coverGrid: coverOrient === 'portrait' && COVER_GRIDS.includes(grid) ? grid : null };
+}
+
 export function normalizePost(raw = {}, now = Date.now()) {
   return {
     id: raw.id || uid(),
@@ -145,6 +155,9 @@ export function normalizePost(raw = {}, now = Date.now()) {
     // A sponsored post (brand collaboration): a flag, not a content type.
     sponsored: raw.sponsored === true,
     shootRegion: ['cn', 'kr', 'other'].includes(raw.shootRegion) ? raw.shootRegion : '',
+    // Format: video and cover orientation (竖屏 portrait / 横屏 landscape), and how a portrait cover
+    // is laid out (1 picture, 2/3/4宫格). Blank = not recorded.
+    ...postFormat(raw),
     projectId: str(raw.projectId),
     validity: VALIDITY.includes(raw.validity) ? raw.validity : '미확인',
     d1: normStage(raw.d1),
@@ -171,6 +184,8 @@ export function normalizePost(raw = {}, now = Date.now()) {
     experiments: Object.fromEntries(Object.entries(raw.experiments && typeof raw.experiments === 'object' ? raw.experiments : {}).filter(([k, v]) => typeof k === 'string' && typeof v === 'string' && v)),
     // What else was tried on this post, in the user's words ("인트로부터 나레이션").
     experimentNote: str(raw.experimentNote).slice(0, 1000),
+    // Anything unusual noted when uploading the D+1 / D+2 screenshots ("표지 중간에 바꿈").
+    stageNotes: Object.fromEntries(['d1', 'd2'].map((k) => [k, str(raw.stageNotes?.[k]).slice(0, 1000)]).filter(([, v]) => v.trim())),
     // Title and hashtags chosen on the search-evidence screen (and the search they came from).
     searchPick: normalizeSearchPick(raw.searchPick),
     // What the D+1 / D+2 screenshots showed besides the metrics: when the data was cut, the
@@ -329,10 +344,10 @@ export const getImports = async () => (await getMetaValue('imports')) ?? [];
 
 // ── Writes ────────────────────────────────────────────
 /** Saves posts; creates Version 1 automatically the first time 11 valid posts exist. */
-export async function savePosts(list, { touch = true } = {}) {
+export async function savePosts(list, { touch = true, expectedStamps } = {}) {
   const now = Date.now();
   const out = list.map((p) => normalizePost({ ...p, updatedAt: touch ? now : p.updatedAt }));
-  await putMany('posts', out);
+  await putMany('posts', out, expectedStamps);
   await ensureInitialBaseline();
   changed();
   return out;
@@ -370,7 +385,7 @@ export async function recordImport(entry) {
 export const XHS_BACKUP_APP = 'vlog-studio-xhs';
 
 export async function exportAll({ withScreenshots = false } = {}) {
-  const meta = await getAll('meta');
+  const meta = (await getAll('meta')).filter((m) => !m.key.startsWith('local:'));
   const shots = withScreenshots ? await getAll('shots') : [];
   return {
     app: XHS_BACKUP_APP,
@@ -380,13 +395,15 @@ export async function exportAll({ withScreenshots = false } = {}) {
     income: await getAll('income'),
     meta,
     // Blobs are written as data URLs so the file is plain JSON.
+    includesScreenshots: withScreenshots,
     shots: await Promise.all(shots.map(async (s) => ({ ...s, blob: s.blob ? await blobToDataUrl(s.blob) : null }))),
   };
 }
 
 function blobToDataUrl(blob) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const r = new FileReader();
+    r.onerror = () => reject(r.error);
     r.onload = () => resolve(r.result);
     r.readAsDataURL(blob);
   });
@@ -395,23 +412,24 @@ function blobToDataUrl(blob) {
 /** mode 'merge' keeps what is here and adds/overwrites by id; 'replace' wipes first. */
 export async function importAll(data, mode = 'merge') {
   if (data?.app !== XHS_BACKUP_APP || !Array.isArray(data.posts)) throw new Error('not-xhs-backup');
-  const posts = data.posts.map((p) => normalizePost(p));
-  const income = (data.income ?? []).map((x) => normalizeIncome(x));
-  const meta = Array.isArray(data.meta) ? data.meta.filter((m) => m && typeof m.key === 'string') : [];
+  if (!['replace', 'merge'].includes(mode) || (data.version != null && data.version !== 1) ||
+      (mode === 'replace' && (!Array.isArray(data.income) || !Array.isArray(data.meta)))) throw new Error('not-xhs-backup');
+  for (const [rows, key] of [[data.posts, 'id'], [data.income, 'id'], [data.shots, 'id'], [data.meta, 'key']]) {
+    if (rows == null) continue;
+    if (!Array.isArray(rows) || rows.some((row) => typeof row?.[key] !== 'string' || !row[key]) ||
+        new Set(rows.map((row) => row[key])).size !== rows.length) throw new Error('not-xhs-backup');
+  }
+  if (data.shots?.some((s) => s.blob != null && (typeof s.blob !== 'string' || !s.blob.startsWith('data:')))) {
+    throw new Error('not-xhs-backup');
+  }
+  const restoredAt = Date.now();
+  const posts = data.posts.map((p) => normalizePost({ ...p, updatedAt: restoredAt }));
+  const income = (data.income ?? []).map((x) => normalizeIncome({ ...x, updatedAt: restoredAt }));
+  const meta = Array.isArray(data.meta) ? data.meta.filter((m) => m && typeof m.key === 'string' && !m.key.startsWith('local:')).map((m) => ({ ...m, updatedAt: restoredAt })) : [];
   const shots = await Promise.all(
     (data.shots ?? []).map(async (s) => ({ ...s, blob: typeof s.blob === 'string' ? await (await fetch(s.blob)).blob() : null })),
   );
-  if (mode === 'replace') {
-    await replaceStores({ posts, income, meta, shots });
-  } else {
-    await putMany('posts', posts);
-    await putMany('income', income);
-    // Never overwrite existing baselines on merge: they are versioned and user-approved.
-    const keep = new Set(['baselines', 'activeBaseline']);
-    const hasBaselines = (await getBaselines()).length > 0;
-    await putMany('meta', meta.filter((m) => !(hasBaselines && keep.has(m.key))));
-    if (shots.length) await putMany('shots', shots);
-  }
+  await replaceStores({ posts, income, meta, shots }, { restoreMode: mode });
   changed();
   return { posts: posts.length, income: income.length };
 }

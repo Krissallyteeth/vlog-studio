@@ -264,7 +264,8 @@ function parsePosts(ws, fileName) {
     // D+2 duration was a formula copying D+1 (AO = U); no separate input exists.
     const post = normalizePost({
       ...raw,
-      source: { file: fileName, sheet: ws.name, row: r, importedAt: Date.now(), cells: sourceCells },
+      source: { file: fileName, sheet: ws.name, row: r, importedAt: Date.now(), cells: sourceCells,
+        fields: Object.keys(raw), metrics: { d1: Object.keys(raw.d1), d2: Object.keys(raw.d2) } },
     });
     post.ads = adsFromNotes(post);
     records.push(post);
@@ -504,15 +505,33 @@ export function matchExisting(records, existingPosts) {
   return records.map((rec) => {
     const ex = byKey.get(keyOf(rec));
     if (!ex) return { record: rec, status: 'new' };
-    const diffs = diffPost(ex, rec);
+    const diffs = diffPost(ex, mergeInto(ex, rec));
     return { record: rec, existing: ex, status: diffs.length ? 'conflict' : 'same', diffs, choice: diffs.length ? 'keep' : 'skip' };
   });
 }
 
 /** Merges an Excel record into an existing post, keeping app-only fields (type, link, screenshots, manual ads). */
 export function mergeInto(existing, incoming) {
-  const manualAds = existing.ads.filter((a) => !a.sourceText);
-  return { ...incoming, id: existing.id, contentType: existing.contentType, subTypes: existing.subTypes, sponsored: existing.sponsored, format: existing.format, projectId: existing.projectId, screenshots: existing.screenshots, ads: [...manualAds, ...incoming.ads], createdAt: existing.createdAt };
+  const result = { ...existing, source: incoming.source, extra: { ...existing.extra, ...incoming.extra } };
+  const fields = incoming.source?.fields ?? COMPARE_FIELDS;
+  for (const key of [...COMPARE_FIELDS, 'no']) {
+    if (fields.includes(key) && incoming[key] != null && incoming[key] !== '') result[key] = incoming[key];
+  }
+  for (const stage of ['d1', 'd2']) {
+    result[stage] = { ...existing[stage] };
+    for (const key of incoming.source?.metrics?.[stage] ?? Object.keys(incoming[stage])) {
+      if (Number.isFinite(incoming[stage][key])) result[stage][key] = incoming[stage][key];
+    }
+  }
+  // Keep OCR details and manual edits on an existing imported order.
+  result.ads = existing.ads.map((ad) => {
+    const note = incoming.ads.find((a) => ad.sourceText && a.stage === ad.stage);
+    return note ? { ...ad, sourceText: note.sourceText, spend: note.spend } : ad;
+  });
+  for (const ad of incoming.ads) {
+    if (!existing.ads.some((old) => old.sourceText && old.stage === ad.stage)) result.ads.push(ad);
+  }
+  return result;
 }
 
 // ── Entry point ───────────────────────────────────────

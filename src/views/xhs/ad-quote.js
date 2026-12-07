@@ -24,7 +24,11 @@ const stageLabel = (s) => (s === 'd2' ? 'D+2' : 'D+1');
 export function quoteCardHtml() {
   return `<section class="card mt-3" id="aq-card"><h2 class="text-[16px] font-semibold">${icon('coin', 'size-5 inline -mt-0.5')} ${esc(t('aq.title'))}</h2>
     <p class="mt-1 text-[13px] text-muted">${esc(t('aq.help'))}</p>
-    <label class="btn btn-secondary mt-3 cursor-pointer">${icon('upload', 'size-5')}${esc(t('aq.pick'))}<input type="file" id="aq-files" accept="image/*" multiple class="sr-only" /></label>
+    <div class="drop-target mt-3 rounded-[14px] border-2 border-dashed border-line p-4 text-center" id="aq-drop">
+      <div class="drop-overlay" aria-hidden="true">${icon('upload', 'size-6')}<span>${esc(t('ocr.dropHere'))}</span></div>
+      <p class="text-[13px]">${esc(t('aq.dropHint'))}</p>
+      <label class="btn btn-secondary mt-3 cursor-pointer">${icon('upload', 'size-5')}${esc(t('aq.pick'))}<input type="file" id="aq-files" accept="image/*" multiple class="sr-only" /></label>
+    </div>
     <div id="aq-out" class="mt-3"></div><div id="aq-decision"></div></section>`;
 }
 
@@ -32,11 +36,11 @@ function numInput(id, v, label) {
   return `<label class="field"><span class="field-label">${esc(label)}</span><input class="input tabular-nums" inputmode="numeric" id="${id}" value="${isNum(v) ? v : ''}" placeholder="${esc(t('aq.empty'))}" /></label>`;
 }
 
-function formHtml(q, post, stage) {
+function formHtml(q, post, stage, title) {
   const opts = q.options.length ? `<p class="mt-2 text-[12px] text-muted">${esc(t('aq.options'))} ${q.options.map((o) => `${range(o.estimate)} · ${isNum(o.price) ? `¥${o.price}` : '–'}`).join(' / ')}</p>` : '';
   const warn = q.checks?.payMatchesTotal === false || q.checks?.payMatchesCard === false ? `<p class="mt-2 rounded-[8px] cf-mid px-2 py-1 text-[12px]">${esc(t('aq.mismatch'))}</p>` : '';
   return `<div class="rounded-[12px] border border-line p-3">
-    <p class="text-[13px]"><b>${esc(post.title || t('xg.untitled'))}</b> · ${esc(stageLabel(stage))}</p>
+    <p class="text-[13px]"><b>${esc(post?.title || title || t('ocr.newPost'))}</b> · ${esc(stageLabel(stage))}</p>
     <div class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
       ${numInput('aq-lo', q.estimate?.[0], t('aq.lo'))}${numInput('aq-hi', q.estimate?.[1], t('aq.hi'))}
       ${numInput('aq-pay', q.pay, t('aq.pay'))}${numInput('aq-credit', q.credit, t('aq.credit'))}
@@ -49,7 +53,10 @@ function formHtml(q, post, stage) {
     <button type="button" class="btn btn-primary mt-3" id="aq-save">${icon('check', 'size-5')}${esc(t('aq.save'))}</button></div>`;
 }
 
-/** `ctx()` returns { post, stage } from the upload screen (stage 'd1' | 'd2'). */
+/**
+ * `ctx()` returns { post, stage, title, hold } from the upload screen (stage 'd1' | 'd2'). With no
+ * post yet (a new post), `hold(quote)` keeps the reading until the post is saved with its numbers.
+ */
 export function bindQuote(root, ctx) {
   let parsed = null;
   let decision = '';
@@ -72,14 +79,18 @@ export function bindQuote(root, ctx) {
     if (e.target.closest('[data-stage]')) setTimeout(drawDecision);
   });
   root.addEventListener('change', (e) => {
-    if (e.target.id === 'ocr-post') setTimeout(drawDecision);
+    if (e.target.id !== 'ocr-post') return;
+    // A reading not saved yet belongs to the post it was read for.
+    if (parsed) {
+      parsed = null;
+      out().innerHTML = '';
+    }
+    setTimeout(drawDecision);
   });
-  root.addEventListener('change', async (e) => {
-    if (e.target.id !== 'aq-files' || !e.target.files?.length) return;
-    const files = [...e.target.files];
-    e.target.value = '';
-    const { post, stage } = ctx();
-    if (!post) return (out().innerHTML = `<p class="text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('aq.needPost'))}</p>`);
+  async function read(list) {
+    const files = [...(list ?? [])].filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return;
+    const { post, stage, title } = ctx();
     out().innerHTML = `<p class="text-[13px]">${esc(t('aq.reading', { n: files.length }))}</p>`;
     try {
       const { recognize } = await import('../../xhs/ocr-engine.js');
@@ -87,12 +98,37 @@ export function bindQuote(root, ctx) {
       for (const f of files) images.push(await recognize(f, () => {}));
       parsed = parseAdQuote(images);
       decision = '';
-      out().innerHTML = parsed.estimate || parsed.options.length ? formHtml(parsed, post, stage) : `<p class="text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('aq.notFound'))}</p>`;
+      out().innerHTML = parsed.estimate || parsed.options.length ? formHtml(parsed, post, stage, title) : `<p class="text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('aq.notFound'))}</p>`;
     } catch (err) {
       console.error(err);
       out().innerHTML = `<p class="text-[13px] cf-bad rounded-[8px] px-2 py-1">${esc(t('aq.error'))}</p>`;
     }
+  }
+  root.addEventListener('change', (e) => {
+    if (e.target.id !== 'aq-files' || !e.target.files?.length) return;
+    const files = [...e.target.files];
+    e.target.value = '';
+    read(files);
   });
+  // Drag a screenshot onto the card, or paste it while the pointer is over the card.
+  const drop = $('#aq-drop', root);
+  drop?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    drop.classList.add('is-dragging');
+  });
+  drop?.addEventListener('dragleave', () => drop.classList.remove('is-dragging'));
+  drop?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    drop.classList.remove('is-dragging');
+    read(e.dataTransfer?.files);
+  });
+  const onPaste = (e) => {
+    if (!root.isConnected) return window.removeEventListener('paste', onPaste);
+    if (quotePasteTarget(root) && e.clipboardData?.files?.length) read(e.clipboardData.files);
+  };
+  window.addEventListener('paste', onPaste);
   root.addEventListener('click', async (e) => {
     const d = e.target.closest('[data-aq-decision]');
     if (d) {
@@ -101,8 +137,8 @@ export function bindQuote(root, ctx) {
       return;
     }
     if (e.target.closest('#aq-save') && parsed) {
-      const { post, stage } = ctx();
-      if (!post) return;
+      const { post, stage, hold } = ctx();
+      if (!post && !hold) return;
       const val = (id) => {
         const v = String($(`#${id}`, root)?.value ?? '').replace(/[,元¥\s]/g, '');
         return v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
@@ -111,13 +147,21 @@ export function bindQuote(root, ctx) {
       const hi = val('aq-hi');
       if (lo == null || hi == null || lo > hi) return toast(t('aq.needRange'), { tone: 'error' });
       const quote = { stage: stageLabel(stage), capturedAt: nowCst(), goal: $('#aq-goal', root).value, estimate: [lo, hi], bonusEstimate: parsed.bonusEstimate, pay: val('aq-pay'), credit: val('aq-credit'), hours: val('aq-hours'), options: parsed.options, decision };
+      parsed = null;
+      if (!post) {
+        hold(quote);
+        out().innerHTML = `<p class="text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('aq.held', { stage: stageLabel(stage) }))}</p>`;
+        return;
+      }
       const fresh = (await getPost(post.id)) ?? post; // the screen's copy may be older than a quote saved a moment ago
       await savePosts([{ ...fresh, adQuotes: [...(fresh.adQuotes ?? []), quote] }]);
-      parsed = null;
       out().innerHTML = `<p class="text-[13px] cf-good rounded-[8px] px-2 py-1">${esc(t('aq.saved', { stage: stageLabel(stage) }))}</p>`;
     }
   });
 }
+
+/** A paste goes to the estimate card while the pointer is over it (else to the stats upload). */
+export const quotePasteTarget = (root) => Boolean($('#aq-card', root)?.matches(':hover'));
 
 /** The post's purchase-screen readings with what happened (post detail, 4 · 광고). */
 export function quotesHtml(post, posts, model = null) {
