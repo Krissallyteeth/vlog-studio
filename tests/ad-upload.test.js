@@ -42,7 +42,7 @@ describe('post ad report upload', () => {
     expect(adUploadHtml(assess(p))).toContain('2차 광고 결과 올리기');
     report(p, 'two', '11', 20, { startedAt: '2025-06-11T16:00' });
     const d = assess(p);
-    expect(d).toMatchObject({ action: 'more', amount: 40 });
+    expect(d).toMatchObject({ action: 'more', amount: 60 });
     expect(d.performance[1]).toMatchObject({ cost: 2, change: -0.5, status: 'good' });
     const html = decisionHtml(d, false, true);
     expect(html).toContain('2차 광고 결과');

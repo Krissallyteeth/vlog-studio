@@ -1,3 +1,4 @@
+import { DEFAULT_MAX, MIN_SPEND, roundEvidence, sizeOrder } from './ad-sizing.js';
 import { addDays } from '../lib/dates.js';
 import { adviceAt } from './ad-advice.js';
 import { adOrders, goalType } from './ad-report.js';
@@ -10,7 +11,7 @@ const num = Number.isFinite;
 const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
 const round = (n) => Math.round(n * 100) / 100;
 export const chinaDay = (now = Date.now()) => new Date(+now + 28800000).toISOString().slice(0, 10);
-export const defaults = { goal: 'follow', trial: 30, normal: 60, month: null, post: null, repeat: null, follow: null, likeFav: null };
+export const defaults = { goal: 'follow', normal: DEFAULT_MAX, month: null, post: null, repeat: null, follow: null, likeFav: null };
 export function policy(raw = {}) {
   const p = { ...defaults };
   for (const k of Object.keys(p)) if (k !== 'goal' && num(raw?.[k]) && raw[k] >= 0) p[k] = raw[k];
@@ -102,29 +103,17 @@ export function decision(post, posts, baseline, { now = Date.now(), today = chin
   if (room <= 0 || (last && num(limits.repeat) && mine.length - 1 >= limits.repeat)) return done('stop', 'limit');
   if (ceiling === 0) return done('stop','guard');
   if (!num(usual) || !(ceiling > 0)) return done('hold', 'few');
-  let amount, why, basis;
+  const limit = Math.min(room, limits.normal);
+  if (limit < MIN_SPEND) return done('stop', 'minimum');
+  const { next, renewal } = roundEvidence(orders, prior, mine);
+  const target = Math.min(last ? usual * 0.8 : usual, ceiling);
+  let full = true, why;
   if (last) {
-    // Match only previous renewals for the same objective, with both orders complete.
-    const byPost = new Map();
-    for (const o of orders) {
-      for (const { post: owner } of o.links) {
-        if (!byPost.has(owner.id)) byPost.set(owner.id, []);
-        byPost.get(owner.id).push(o);
-      }
-    }
-    const eligible = new Set(prior);
-    const ratios = [];
-    for (const sequence of byPost.values()) {
-      const a = sequence[mine.length - 1], b = sequence[mine.length];
-      if (eligible.has(a) && eligible.has(b) && a.cost > 0 && b.cost > 0) ratios.push(b.cost / a.cost);
-    }
-    const forecast = last.cost * (ratios.length >= 2 ? median(ratios) : 1);
-    out.renewal = { from: mine.length, to: mine.length + 1, n: ratios.length, forecast };
-    if (forecast > Math.min(usual * 0.8, ceiling)) return done('stop', 'margin');
-    amount = Math.min(last.spend, limits.normal);
+    out.renewal = renewal;
+    out.credit = last.credit;
+    out.target = target;
+    if (renewal.forecast > target) return done('stop', 'margin');
     why = 'efficient';
-    // Why this amount: the last order's spend, capped by the "normal" amount setting.
-    basis = { key: last.spend > limits.normal ? 'capNormal' : 'sameLast', last: last.spend, cap: limits.normal };
   } else {
     const a = stage(post, d);
     const before = posts.filter((p) => p.date && p.date < post.date && noteFormat(p) === noteFormat(post) &&
@@ -142,14 +131,13 @@ export function decision(post, posts, baseline, { now = Date.now(), today = chin
     const priorWatch = before.map((p) => stage(p,d).retain5s).filter(num);
     const recentWatch = median(priorWatch);
     out.weakWatch = noteFormat(post) === 'video' && priorWatch.length >= 3 && num(a.retain5s) && a.retain5s < recentWatch * .9;
-    const full = advice.verdict === 'go' && strong && prices.length >= 3 && !out.weakWatch;
-    amount = full ? limits.normal : Math.min(limits.trial, limits.normal);
+    full = advice.verdict === 'go' && strong && prices.length >= 3 && !out.weakWatch;
     why = full ? 'strong' : strong ? 'response' : 'test';
-    basis = full ? { key: 'normal', cap: limits.normal } : { key: 'trial', cap: amount };
   }
-  if (amount > room && !last && limits.trial <= room) { amount = limits.trial; why = 'test'; basis = { key: 'room', cap: amount, room }; }
-  if (!(amount > 0) || amount > room) return done('stop', 'limit');
-  const outcomes = prior.map((o) => Math.floor(amount * o.result / o.spend));
+  const basis = sizeOrder({ next, renewal, full, limit, ceiling, target });
+  if (!basis) return done('stop', 'minimum');
+  const amount = basis.best.amount;
+  const outcomes = prior.map((o) => Math.floor(amount * o.result / (o.spend + (o.credit ?? 0))));
   return { ...out, action: last ? 'more' : 'start', amount, reason: why, basis,
-    pricedOrders:outcomes.length, range: [Math.min(...outcomes), Math.max(...outcomes)], credit: last?.credit, minResult: Math.ceil(amount / ceiling) };
+    pricedOrders:outcomes.length, range: [Math.min(...outcomes), Math.max(...outcomes)], minResult: basis.best.min };
 }

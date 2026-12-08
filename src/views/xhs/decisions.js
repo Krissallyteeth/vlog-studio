@@ -1,3 +1,4 @@
+import { MIN_SPEND } from '../../xhs/ad-sizing.js';
 import { t } from '../../i18n/index.js';
 import { esc, toast } from '../../ui/dom.js';
 import { fmt, yuan } from '../../xhs/format.js';
@@ -20,6 +21,37 @@ const badge = (s, name) => `<span class="badge ${['more','start','good','sustain
 const ref = (n) => n === 2 ? ' · ' + msg('ref') : '';
 export const actionLabel = (d) => [msg(d.action), d.amount > 0 ? esc(goalName(d.goal)) : '', d.amount > 0 || d.action === 'stop' ? cash(d.amount) : ''].filter(Boolean).join(' · ');
 
+function amountHtml(d, compact) {
+  const { basis: b, renewal: r } = d;
+  if (!b && !r) return '';
+  const last = d.performance.at(-1);
+  const scenario = r && !compact ? `<p class="mt-1">${msg('size.scenario', {
+    paid: cash(last.spend), credit: cash(last.credit ?? 0), result: last.result, base: cash(r.base),
+  })} ${r.n >= 2 ? msg('size.compare', { n:r.n, cost:cash(r.forecast) }) : ''}
+    ${msg('size.target', { usual:cash(d.usual), target:cash(d.target) })}</p>` : '';
+  if (!b) return scenario;
+  const { best, higher, reason, limit, target, options, round } = b;
+  const pass = best.amount > MIN_SPEND ? msg('size.pass', { ...best, amount:cash(best.amount), round, target:cash(target) }) : '';
+  const stop = msg('size.' + reason, { ...higher, round, higher:cash(higher.amount), limit:cash(limit),
+    ...(reason === 'sparse' ? r : {}) });
+  const follow = d.goal === 'follow';
+  const threshold = msg(follow ? 'size.goalFollow' : 'size.goalReaction', {
+    amount:cash(best.amount), min:best.min, cap:cash(d.ceiling),
+  });
+  return `<div class="mt-2 text-[13px] leading-relaxed" data-amount-basis>
+    <p>${pass} ${stop}</p>
+    ${scenario}
+    <p class="mt-1 font-semibold">${threshold}</p>
+    ${compact ? '' : `<details class="mt-2"><summary class="cursor-pointer font-semibold">${msg('size.more')}</summary>
+      <table class="mt-2 w-full text-right tabular-nums [&_tr]:border-b [&_tr]:border-line [&_td]:py-1">
+      <thead><tr><th class="text-left">${msg('size.cash')}</th><th>${msg(follow ? 'size.needFollow' : 'size.needReaction')}</th><th>${msg('size.hit')}</th></tr></thead>
+      <tbody>${options.map((o) => `<tr class="${o.amount === d.amount ? 'font-bold cf-good' : ''}"><td class="text-left">${cash(o.amount)}</td><td>${o.min}</td><td>${o.amount > limit ? msg('size.over') : o.n ? o.hits + ' / ' + o.n : msg('size.none')}</td></tr>`).join('')}</tbody></table>
+      <p class="mt-2">${msg('size.rule',{target:cash(target)})}</p>
+      <p class="mt-1 text-muted">${msg('range',{n:d.pricedOrders,lo:d.range[0],hi:d.range[1]})}${ref(d.n)}</p>
+    </details>`}
+  </div>`;
+}
+
 export function decisionHtml(d, compact = false, round = false) {
   const n = d.performance.length;
   const heading = round && !d.performance.some((p) => p.status === 'wait') ? msg('nextRound', { n: n + 1 }) : msg('action');
@@ -31,9 +63,7 @@ export function decisionHtml(d, compact = false, round = false) {
   return `<div class="text-[14px] leading-relaxed" data-final-ad>
     <p class="flex flex-wrap items-center gap-2"><strong>${heading}</strong>${badge(d.action,actionLabel(d))}</p>
     <p class="mt-1">${why} ${d.weakWatch && d.amount ? msg('weakWatch') : ''}</p>
-    ${d.basis && d.amount > 0 ? `<p class="mt-1 text-[13px]" data-amount-basis>${msg('basis.' + d.basis.key, { last: cash(d.basis.last), cap: cash(d.basis.cap), room: cash(d.basis.room) })}${compact ? '' : ' ' + msg('basisEdit')}</p>` : ''}
-    ${d.renewal && !compact ? `<p class="mt-1 text-[13px] text-muted">${msg(d.renewal.n < 2 ? 'roundBasis' : 'roundEstimate', { ...d.renewal, cost: cash(d.renewal.forecast) })}</p>` : ''}
-    ${d.range && !compact ? `<p class="mt-1 text-[13px]">${msg('range',{ n:d.pricedOrders,lo:d.range[0],hi:d.range[1],cap:cash(d.ceiling),min:d.minResult })}${ref(d.n)} ${d.credit ? msg('credit',{cash:cash(d.credit)}) : ''}</p>` : ''}
+    ${amountHtml(d, compact)}
     ${orders && !compact ? `<div class="mt-3 text-[13px]"><strong>${round ? msg('roundReview', { n }) : msg('record')}</strong><ul class="mt-1">${orders}</ul>${round ? '' : `<details class="text-[12px] text-muted"><summary class="cursor-pointer">${msg('ruleTitle')}</summary>${msg('adRule')} ${msg('unusual')}</details>`}</div>` : ''}</div>`;
 }
 
@@ -75,7 +105,7 @@ export function budgetHtml(posts, settings) {
   return `<details class="card mb-3 text-[14px]"><summary class="cursor-pointer font-semibold">${msg('budget')} · ${esc(goalName(p.goal))}<span class="block font-normal text-muted">${msg('spent',{cash:cash(b.spent),left:b.uncertain ? msg('check') : cash(b.left)})}</span></summary>
     <form id="plan-budget" class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
     <label class="field"><span class="field-label">${msg('goal')}</span><select name="goal" class="input">${['follow','likeFav'].map((g) => `<option value="${g}" ${g === p.goal ? 'selected' : ''}>${esc(goalName(g))}</option>`).join('')}</select></label>
-    ${['month','post','trial','normal','repeat','follow','likeFav'].map((k) => `<label class="field"><span class="field-label">${msg(k === 'follow' ? 'capFollow' : k === 'likeFav' ? 'capLike' : k)}</span><input class="input" type="number" name="${k}" min="0" step="${k === 'repeat' ? '1' : '0.01'}" value="${p[k] ?? ''}" ${['trial','normal'].includes(k) ? 'required' : ''}></label>`).join('')}
+    ${['month','post','normal','repeat','follow','likeFav'].map((k) => `<label class="field"><span class="field-label">${msg(k === 'follow' ? 'capFollow' : k === 'likeFav' ? 'capLike' : k)}</span><input class="input" type="number" name="${k}" min="0" step="${k === 'repeat' ? '1' : '0.01'}" value="${p[k] ?? ''}" ${k === 'normal' ? 'required' : ''}></label>`).join('')}
     <p class="col-span-full text-[13px] text-muted">${msg('budgetNote')}</p><button type="submit" class="btn btn-primary col-span-full">${msg('save')}</button></form></details>`;
 }
 

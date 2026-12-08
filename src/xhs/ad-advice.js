@@ -1,3 +1,4 @@
+import { MIN_SPEND, STEP } from './ad-sizing.js';
 import { adInWindow, adOrders, goalType } from './ad-report.js';
 import { METRIC } from './metrics.js';
 import { median, ordered, relDiff, stage } from './stats.js';
@@ -120,7 +121,7 @@ export function adTimeline(post, posts, baseline, { today = new Date().toISOStri
  *  - If I ran second follower ads on other posts, how much dearer the second one usually was
  *    (applied to this post's price); without such history, this post's price as it is.
  *  - More (verdict 'more') when that expected price is at least 20% under my usual; otherwise stop.
- *  - Amount: what the last follower ad cost me (the price was measured at that size), with the
+ *  - Historical comparison: last cash spend on the current minimum and step grid, with the
  *    followers it would bring between my usual price and the expected one.
  * Only within a week of publishing (later, the post has stopped being shown).
  */
@@ -158,7 +159,7 @@ export function followUpAd(post, posts, { today = new Date().toISOString().slice
     .map(([a, b]) => b / a);
   const ratio = ratios.length >= MIN ? median(ratios) : null;
   const expect = cost * (ratio ?? 1);
-  const amount = last.spend;
+  const amount = Math.max(MIN_SPEND, Math.floor(last.spend / STEP) * STEP);
   const base = { cost: r2(cost), usual: r2(usual), n: before.length, ratio: ratio == null ? null : r2(ratio), ratioN: ratios.length, expect: r2(expect), pct: Math.round(Math.abs(1 - expect / usual) * 100) };
   if (expect > usual * MORE_BELOW) return { verdict: 'stop', reason: 'price', ...base };
   return {

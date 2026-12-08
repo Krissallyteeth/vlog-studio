@@ -11,8 +11,8 @@ describe('another follower ad on the same post', () => {
   it('says run it, how much, and the followers to expect, when the price was clearly low', () => {
     const p = post(10, [ad('11', 30, 22, { credit: 30 })]);
     const f = followUpAd(p, [...history, p], { today: '2026-10-12' });
-    expect(f).toMatchObject({ verdict: 'more', amount: 30, credit: 30, cost: 1.36, ratio: null });
-    expect(f.range).toEqual([9, 22]);
+    expect(f).toMatchObject({ verdict: 'more', amount: 60, credit: 30, cost: 1.36, ratio: null });
+    expect(f.range).toEqual([18, 44]);
   });
 
   it('says stop when the price was about my usual, or nothing came', () => {
@@ -51,7 +51,7 @@ describe("today's ad tasks", () => {
     const { todayAds } = await import('../src/views/xhs/today.js');
     const p = post(10, [ad('11', 30, 22)]);
     const rows = todayAds([...history, p], null, null, '2026-10-12');
-    expect(rows.find((r) => r.post.id === 'p10')?.followUp).toMatchObject({ verdict: 'more', amount: 30 });
+    expect(rows.find((r) => r.post.id === 'p10')?.followUp).toMatchObject({ verdict: 'more', amount: 60 });
     expect(todayAds([...history, p], null, null, '2026-10-16').some((r) => r.post.id === 'p10')).toBe(false);
   });
 });
