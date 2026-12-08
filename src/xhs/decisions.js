@@ -102,7 +102,7 @@ export function decision(post, posts, baseline, { now = Date.now(), today = chin
   if (room <= 0 || (last && num(limits.repeat) && mine.length - 1 >= limits.repeat)) return done('stop', 'limit');
   if (ceiling === 0) return done('stop','guard');
   if (!num(usual) || !(ceiling > 0)) return done('hold', 'few');
-  let amount, why;
+  let amount, why, basis;
   if (last) {
     // Match only previous renewals for the same objective, with both orders complete.
     const byPost = new Map();
@@ -123,6 +123,8 @@ export function decision(post, posts, baseline, { now = Date.now(), today = chin
     if (forecast > Math.min(usual * 0.8, ceiling)) return done('stop', 'margin');
     amount = Math.min(last.spend, limits.normal);
     why = 'efficient';
+    // Why this amount: the last order's spend, capped by the "normal" amount setting.
+    basis = { key: last.spend > limits.normal ? 'capNormal' : 'sameLast', last: last.spend, cap: limits.normal };
   } else {
     const a = stage(post, d);
     const before = posts.filter((p) => p.date && p.date < post.date && noteFormat(p) === noteFormat(post) &&
@@ -143,10 +145,11 @@ export function decision(post, posts, baseline, { now = Date.now(), today = chin
     const full = advice.verdict === 'go' && strong && prices.length >= 3 && !out.weakWatch;
     amount = full ? limits.normal : Math.min(limits.trial, limits.normal);
     why = full ? 'strong' : strong ? 'response' : 'test';
+    basis = full ? { key: 'normal', cap: limits.normal } : { key: 'trial', cap: amount };
   }
-  if (amount > room && !last && limits.trial <= room) { amount = limits.trial; why = 'test'; }
+  if (amount > room && !last && limits.trial <= room) { amount = limits.trial; why = 'test'; basis = { key: 'room', cap: amount, room }; }
   if (!(amount > 0) || amount > room) return done('stop', 'limit');
   const outcomes = prior.map((o) => Math.floor(amount * o.result / o.spend));
-  return { ...out, action: last ? 'more' : 'start', amount, reason: why,
+  return { ...out, action: last ? 'more' : 'start', amount, reason: why, basis,
     pricedOrders:outcomes.length, range: [Math.min(...outcomes), Math.max(...outcomes)], credit: last?.credit, minResult: Math.ceil(amount / ceiling) };
 }

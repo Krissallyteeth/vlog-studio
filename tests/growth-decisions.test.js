@@ -49,6 +49,10 @@ describe('goal, cash limits and order sequence',()=>{
     const d=decide(strong,{},[...prior,p(15,[ad(15,{spend:500})])]);
     expect(d).toMatchObject({action:'more',goal:'follow',usual:5,amount:45,credit:12,minResult:9});
   });
+  it('says why the amount: last spend, or capped by the standard amount',()=>{
+    expect(decide(strong).basis).toEqual({key:'sameLast',last:45,cap:60});
+    expect(decide(strong,{normal:30})).toMatchObject({amount:30,basis:{key:'capNormal',last:45,cap:30}});
+  });
   it.each([{month:200},{post:50},{repeat:0},{month:0},{follow:1}])('respects %j',settings=>expect(decide(strong,settings).amount).toBe(0));
   it('does not hide a weak last order behind earlier orders',()=>{
     const r=decide(p(10,[ad(10,{order:{follows:33}}),ad(11,{stage:'D+2',order:{follows:3}})]));

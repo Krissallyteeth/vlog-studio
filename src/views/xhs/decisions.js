@@ -31,6 +31,7 @@ export function decisionHtml(d, compact = false, round = false) {
   return `<div class="text-[14px] leading-relaxed" data-final-ad>
     <p class="flex flex-wrap items-center gap-2"><strong>${heading}</strong>${badge(d.action,actionLabel(d))}</p>
     <p class="mt-1">${why} ${d.weakWatch && d.amount ? msg('weakWatch') : ''}</p>
+    ${d.basis && d.amount > 0 ? `<p class="mt-1 text-[13px]" data-amount-basis>${msg('basis.' + d.basis.key, { last: cash(d.basis.last), cap: cash(d.basis.cap), room: cash(d.basis.room) })}${compact ? '' : ' ' + msg('basisEdit')}</p>` : ''}
     ${d.renewal && !compact ? `<p class="mt-1 text-[13px] text-muted">${msg(d.renewal.n < 2 ? 'roundBasis' : 'roundEstimate', { ...d.renewal, cost: cash(d.renewal.forecast) })}</p>` : ''}
     ${d.range && !compact ? `<p class="mt-1 text-[13px]">${msg('range',{ n:d.pricedOrders,lo:d.range[0],hi:d.range[1],cap:cash(d.ceiling),min:d.minResult })}${ref(d.n)} ${d.credit ? msg('credit',{cash:cash(d.credit)}) : ''}</p>` : ''}
     ${orders && !compact ? `<div class="mt-3 text-[13px]"><strong>${round ? msg('roundReview', { n }) : msg('record')}</strong><ul class="mt-1">${orders}</ul>${round ? '' : `<details class="text-[12px] text-muted"><summary class="cursor-pointer">${msg('ruleTitle')}</summary>${msg('adRule')} ${msg('unusual')}</details>`}</div>` : ''}</div>`;
