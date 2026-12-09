@@ -306,9 +306,17 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
         <td class="num">${esc(fmt(m.key, old))}</td>
         <td>${esc(t(`ocr.st.${status === 'ok' && diff ? 'diff' : status}`))}</td></tr>`;
     });
-    result.innerHTML = `
-      <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <section class="card">
+    // Mount the originals once per recognition run. Switching stages or posts
+    // must leave the image scroller and its loaded images in the document.
+    if (!$('#ocr-review', result)) {
+      result.innerHTML = `
+        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+          <section id="ocr-review" class="card"></section>
+          <aside class="card xl:sticky xl:top-4 self-start"><h3 class="text-[14px] font-semibold">${esc(t('ocr.original'))}</h3>
+            <div class="mt-2 flex max-h-[75vh] flex-col gap-2 overflow-y-auto">${state.images.map((im, i) => `<figure><img src="${im.url}" alt="" class="w-full rounded-[10px] border border-line" /><figcaption class="text-[11px] text-muted">#${i + 1} ${esc(im.file.name)}</figcaption></figure>`).join('')}</div></aside>
+        </div>`;
+    }
+    $('#ocr-review', result).innerHTML = `
           <h2 class="text-[16px] font-semibold">${esc(t('ocr.results', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' }))}</h2>
           <p class="mt-1 text-[12px] text-muted">${esc(t('ocr.legend'))}</p>
           <div id="ocr-fmt-hint"></div>
@@ -320,11 +328,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
           <p class="mt-1 text-[12px] text-muted">${esc(different ? t('ocr.keepProfile') : readFans != null ? t('ocr.followersRead', { n: fmt('followers', readFans) }) : t('ocr.followersHelp'))}</p>
           ${different ? `<button type="button" class="btn btn-secondary btn-sm mt-2" id="ocr-use-profile">${esc(t('ocr.useProfile', { n: fmt('followers', readFans) }))}</button>` : ''}
           ${noteMetaHtml(state.extras, p, state.stage === 'd1' ? 'D+1' : 'D+2', { posts, edit: true })}
-          <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="btn btn-primary" id="ocr-save">${esc(t('ocr.save'))}</button><button type="button" class="btn btn-secondary" id="ocr-text">${esc(t('ocr.showText'))}</button></div>
-        </section>
-        <aside class="card xl:sticky xl:top-4 self-start"><h3 class="text-[14px] font-semibold">${esc(t('ocr.original'))}</h3>
-          <div class="mt-2 flex max-h-[75vh] flex-col gap-2 overflow-y-auto">${state.images.map((im, i) => `<figure><img src="${im.url}" alt="" class="w-full rounded-[10px] border border-line" /><figcaption class="text-[11px] text-muted">#${i + 1} ${esc(im.file.name)}</figcaption></figure>`).join('')}</div></aside>
-      </div>`;
+          <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="btn btn-primary" id="ocr-save">${esc(t('ocr.save'))}</button><button type="button" class="btn btn-secondary" id="ocr-text">${esc(t('ocr.showText'))}</button></div>`;
     drawFormat();
   }
 
@@ -550,11 +554,22 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     }
     const cand = e.target.closest('[data-cand]');
     if (cand) {
-      state.choice[cand.dataset.cand] = Number(cand.dataset.v);
+      // Update only this row. Recreating the form would discard edits in
+      // other fields, including channel values that are read only on save.
+      const key = cand.dataset.cand;
+      const value = Number(cand.dataset.v);
+      state.choice[key] = value;
+      const row = cand.closest('tr');
+      const old = post()?.[state.stage]?.[key];
+      const diff = old != null && Math.abs(value - old) > 1e-9;
+      row.querySelector('[data-val]').value = toEditText(key, value);
+      row.querySelectorAll('[data-cand]').forEach((b) => b.classList.toggle('is-on', Number(b.dataset.v) === value));
+      row.classList.remove('cf-mid');
+      row.classList.toggle('cf-bad', diff);
+      row.lastElementChild.textContent = t(diff ? 'ocr.st.diff' : 'ocr.st.ok');
       // Also copy what was read (the text before the image number), so it can be pasted elsewhere.
       const text = (cand.firstChild?.textContent ?? '').trim();
       if (text) copyText(text).then((ok) => toast(ok ? t('ocr.candCopied', { v: text }) : t('ocr.candUsed', { v: text })));
-      drawResult();
       return drawAdvice();
     }
     if (e.target.closest('#ocr-use-profile')) {
