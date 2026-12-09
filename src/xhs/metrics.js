@@ -70,4 +70,4 @@ export const CRITERIA_ROWS = [
 ];
 
 export const VALIDITY = ['유효', '광고혼입', '미확인'];
-export const DEFAULT_CONTENT_TYPES = ['여행', '일상', '집꾸미기 / 인테리어', '위스키', '음식 / 카페', '협찬 콘텐츠', '기타'];
+export const DEFAULT_CONTENT_TYPES = ['여행', '일상', '집꾸미기 / 인테리어', '위스키', '음식 / 카페', '한국어', '협찬 콘텐츠', '기타'];

@@ -285,12 +285,26 @@ export const getPost = async (id) => {
 };
 export const listIncome = async () => (await getAll('income')).map((x) => normalizeIncome(x));
 
+// Offer the new type to existing lists without writing on read. After a settings
+// save, an explicit removal in the type editor must stay removed.
+export function contentTypeOptions(settings) {
+  const saved = settings.contentTypes;
+  if (!Array.isArray(saved) || !saved.length) return [...DEFAULT_CONTENT_TYPES];
+  const types = [...new Set(saved)];
+  if (!(settings.contentTypesVersion >= 1) && !types.includes('한국어')) {
+    const other = types.indexOf('기타');
+    types.splice(other < 0 ? types.length : other, 0, '한국어');
+  }
+  return types;
+}
+
 export async function getSettings() {
   const s = (await getMetaValue('settings')) ?? {};
   return {
     core: s.core ?? {},
     adPolicy: s.adPolicy ?? {},
-    contentTypes: Array.isArray(s.contentTypes) && s.contentTypes.length ? s.contentTypes : [...DEFAULT_CONTENT_TYPES],
+    contentTypes: contentTypeOptions(s),
+    contentTypesVersion: Math.max(1, s.contentTypesVersion ?? 1),
     currentRules: typeof s.currentRules === 'string' ? s.currentRules : '',
     // Won per 1 元, typed by the user (never guessed) — only used to compare ad spend with income.
     cnyKrw: typeof s.cnyKrw === 'number' && s.cnyKrw > 0 ? s.cnyKrw : null,

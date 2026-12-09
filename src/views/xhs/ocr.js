@@ -9,7 +9,7 @@ import { deleteOne, getAll, putMany } from '../../xhs/db.js';
 import { fmt, parseInput, toEditText } from '../../xhs/format.js';
 import { INPUT_METRICS, METRIC } from '../../xhs/metrics.js';
 import { confirmByPeer, extractMetrics, mergeResults, totalsFromChannels } from '../../xhs/ocr-parse.js';
-import { metricLines, noteExtras } from '../../xhs/ocr-note.js';
+import { followerCount, isProfileScreen, metricLines, noteExtras } from '../../xhs/ocr-note.js';
 import { noteMetaHtml } from './note-meta.js';
 import { ordered } from '../../xhs/stats.js';
 import { getSettings, listPosts, normalizeAd, normalizePost, savePosts } from '../../xhs/store.js';
@@ -32,6 +32,15 @@ const KEEP_KEY = 'xhs-ocr-keep';
 const SHOTS_OPEN_KEY = 'xhs-ocr-shots-open';
 const SHOT_MAX_SIDE = 1600; // enough to read the numbers again later
 const SHOT_QUALITY = 0.8;
+
+export function captureCaption(im) {
+  if (im.status === 'error') return t('ocr.error');
+  if (im.status === 'run') return Math.round((im.progress ?? 0) * 100) + '%';
+  if (im.status !== 'done') return t('ocr.ready');
+  if (im.profile) return im.followers == null ? t('ocr.profileCheck') : t('ocr.profileTotal', { n: fmt('followers', im.followers) });
+  const n = Object.keys(im.result.values).length;
+  return n ? t('ocr.found', { n }) : t('ocr.noPostMetrics');
+}
 
 export async function renderOcr([postId, stageParam], { isCurrent }) {
   const [posts, shots, settings, projects] = await Promise.all([listPosts(), getAll('shots'), getSettings(), listProjects()]);
@@ -190,7 +199,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   function drawThumbs() {
     thumbs.innerHTML = state.images
       .map((im, i) => `<figure class="ocr-thumb"><button type="button" data-view-img="${i}"><img src="${im.url}" alt="" /></button>
-        <figcaption>${esc(im.status === 'done' ? t('ocr.found', { n: Object.keys(im.result.values).length }) : im.status === 'error' ? t('ocr.error') : im.status === 'run' ? `${Math.round((im.progress ?? 0) * 100)}%` : t('ocr.ready'))}</figcaption>
+        <figcaption>${esc(captureCaption(im))}</figcaption>
         <button type="button" class="ocr-x" data-rm-img="${i}" aria-label="${esc(t('common.delete'))}">${icon('x', 'size-4')}</button></figure>`)
       .join('');
     $('#ocr-run', root).disabled = !state.images.length || state.images.some((im) => im.status === 'run');
@@ -220,6 +229,8 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
         im.text = out.text;
         im.lines = out.lines;
         // Comment screens and a traffic channel's own block are not the note's metrics.
+        im.profile = isProfileScreen(out.lines);
+        im.followers = im.profile ? followerCount([out.lines]) : null;
         im.result = extractMetrics(metricLines(out.lines));
         im.status = 'done';
       } catch (err) {
@@ -277,6 +288,8 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   function drawResult() {
     const p = post();
     const existing = p ? p[state.stage] : {};
+    const readFans = state.extras?.followers;
+    const different = readFans != null && p?.followers != null && p.followers !== readFans;
     const errors = state.images.filter((im) => im.status === 'error');
     const rows = INPUT_METRICS.filter((m) => !(state.stage === 'd2' && m.computedD2)).map((m) => {
       const r = state.merged?.[m.key];
@@ -303,8 +316,9 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
           <div class="table-scroll mt-2"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th>${esc(t('ocr.recognised'))}</th><th>${esc(t('ocr.toSave'))}</th><th class="num">${esc(t('ocr.inApp'))}</th><th>${esc(t('imp.th.status'))}</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
           ${p && state.extras?.title && state.extras.title !== p.title ? `<label class="mt-3 flex items-start gap-2 rounded-[10px] bg-surface-2 px-3 py-2 text-[13px]"><input type="checkbox" id="ocr-fix-title" class="mt-1" /><span>${esc(t('ocr.fixTitle', { now: p.title, read: state.extras.title }))}</span></label>` : ''}
           <label class="field mt-3"><span class="field-label">${esc(t('ocr.followers'))}</span>
-            <input class="input !w-40 tabular-nums" inputmode="numeric" id="ocr-followers" value="${p?.followers ?? state.extras?.followers ?? ''}" placeholder="–" /></label>
-          <p class="mt-1 text-[12px] text-muted">${esc(state.extras?.followers != null ? t('ocr.followersRead', { n: state.extras.followers }) : t('ocr.followersHelp'))}</p>
+            <input class="input !w-40 tabular-nums" inputmode="numeric" id="ocr-followers" value="${esc(state.followersDraft ?? p?.followers ?? readFans ?? '')}" placeholder="–" /></label>
+          <p class="mt-1 text-[12px] text-muted">${esc(different ? t('ocr.keepProfile') : readFans != null ? t('ocr.followersRead', { n: fmt('followers', readFans) }) : t('ocr.followersHelp'))}</p>
+          ${different ? `<button type="button" class="btn btn-secondary btn-sm mt-2" id="ocr-use-profile">${esc(t('ocr.useProfile', { n: fmt('followers', readFans) }))}</button>` : ''}
           ${noteMetaHtml(state.extras, p, state.stage === 'd1' ? 'D+1' : 'D+2', { posts, edit: true })}
           <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="btn btn-primary" id="ocr-save">${esc(t('ocr.save'))}</button><button type="button" class="btn btn-secondary" id="ocr-text">${esc(t('ocr.showText'))}</button></div>
         </section>
@@ -351,6 +365,9 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       else ch[k][f] = inp.dataset.kind === 'pct' ? Number((v / 100).toPrecision(10)) : v;
       if (!Object.keys(ch[k]).length) delete ch[k];
     });
+    const fansRaw = ($('#ocr-followers', root)?.value ?? '').replace(/[,\s]/g, '');
+    const fans = fansRaw === '' ? null : Number(fansRaw);
+    if (fans != null && (!/^\d+$/.test(fansRaw) || !Number.isSafeInteger(fans))) bad++;
     if (bad) return toast(t('ocr.badInput', { n: bad }), { tone: 'error' });
     const pending = Object.keys(state.merged ?? {}).filter((k) => !(k in values) && ['check', 'conflict'].includes(state.merged[k].status));
     let target = post();
@@ -360,6 +377,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       target = normalizePost({ title, date: $('#ocr-new-date', root).value, time: $('#ocr-new-time', root).value, validity: '미확인', format: state.format, no: Math.max(0, ...posts.map((p) => p.no ?? 0)) + 1 });
     }
     const changes = Object.entries(values).map(([k, v]) => ({ k, before: target[state.stage][k], after: v })).filter((c) => c.before !== c.after);
+    if (fans != null && fans !== target.followers) changes.push({ k: 'followers', before: target.followers, after: fans });
     // Post fields, experiment choices and the note that differ from what the post has.
     const expChanges = settings.experiments.filter((ex) => (state.exp[ex.id] ?? '') !== (target.experiments?.[ex.id] ?? ''));
     const same = (a, b) => (Array.isArray(a) ? JSON.stringify(a) === JSON.stringify(b ?? []) : (a ?? '') === (b ?? ''));
@@ -375,7 +393,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     const fmtChange = state.postId !== 'new' && noteFormat(target) !== state.format;
     const ok = await openSheet({
       title: t('ocr.confirmTitle', { title: target.title, stage: state.stage === 'd1' ? 'D+1' : 'D+2' }),
-      body: `<div class="table-scroll max-h-[50vh]"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th class="num">${esc(t('grid.before'))}</th><th class="num">${esc(t('grid.after'))}</th></tr></thead><tbody>${changes.map((c) => `<tr><td>${esc(METRIC[c.k].zh)}</td><td class="num text-muted">${esc(fmt(c.k, c.before) || '∅')}</td><td class="num font-semibold">${esc(fmt(c.k, c.after))}</td></tr>`).join('') || `<tr><td colspan="3" class="text-muted">${esc(t('ocr.noChange'))}</td></tr>`}</tbody></table></div>
+      body: `<div class="table-scroll max-h-[50vh]"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th class="num">${esc(t('grid.before'))}</th><th class="num">${esc(t('grid.after'))}</th></tr></thead><tbody>${changes.map((c) => `<tr><td>${esc(c.k === 'followers' ? t('ocr.followers') : METRIC[c.k].zh)}</td><td class="num text-muted">${esc(fmt(c.k, c.before) || '∅')}</td><td class="num font-semibold">${esc(fmt(c.k, c.after))}</td></tr>`).join('') || `<tr><td colspan="3" class="text-muted">${esc(t('ocr.noChange'))}</td></tr>`}</tbody></table></div>
         ${infoChanges.length || expChanges.length || noteChanged ? `<ul class="mt-2 list-disc pl-5 text-[13px]">${infoChanges.map(infoLine).join('')}${expChanges.map((ex) => `<li>${esc(t('sn.confirmExp', { name: ex.name, opt: state.exp[ex.id] || '–' }))}</li>`).join('')}${noteChanged ? `<li>${esc(noteNow ? t('sn.confirmNote', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' }) : t('sn.confirmNoteClear', { stage: state.stage === 'd1' ? 'D+1' : 'D+2' }))}</li>` : ''}</ul>` : ''}
         ${fmtChange ? `<p class="mt-2 text-[13px] font-semibold">${esc(t('nf.ocr.willChange', { from: t(`nf.${noteFormat(target)}`), to: t(`nf.${state.format}`) }))}</p>` : ''}
         ${state.postId === 'new' && state.pendingQuotes.length ? `<p class="mt-2 text-[13px]">${esc(t('aq.withPost', { n: state.pendingQuotes.length }))}</p>` : ''}
@@ -407,8 +425,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       updated.ads = [...(updated.ads ?? []), normalizeAd({ stage: state.adAsk, executed: true, pending: true })];
     }
     // Followers: what the box says (blank leaves the post's value as it was).
-    const fansRaw = ($('#ocr-followers', root)?.value ?? '').replace(/[,\s]/g, '');
-    if (/^\d+$/.test(fansRaw)) updated.followers = Number(fansRaw);
+    if (fans != null) updated.followers = fans;
     if (state.extras) updated[`${state.stage}Meta`] = state.extras;
     // The publish time read from the screenshots fills a time the post does not have yet.
     if (!updated.time && state.extras?.publishedAt && state.extras.publishedAt.slice(0, 10) === updated.date) updated.time = state.extras.publishedAt.slice(11, 16);
@@ -434,6 +451,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     }
     if (e.target.id === 'ocr-post') {
       state.postId = e.target.value;
+      state.followersDraft = undefined;
       state.adAsk = undefined;
       if (post()) state.format = noteFormat(post());
       drawFormat();
@@ -466,6 +484,10 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   });
   let adviceTimer = 0;
   root.addEventListener('input', (e) => {
+    if (e.target.id === 'ocr-followers') {
+      state.followersDraft = e.target.value;
+      return;
+    }
     if (e.target.id === 'ocr-xnote') {
       state.info.experimentNote = e.target.value;
       return;
@@ -534,6 +556,12 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       if (text) copyText(text).then((ok) => toast(ok ? t('ocr.candCopied', { v: text }) : t('ocr.candUsed', { v: text })));
       drawResult();
       return drawAdvice();
+    }
+    if (e.target.closest('#ocr-use-profile')) {
+      state.followersDraft = String(state.extras.followers);
+      $('#ocr-followers', root).value = state.followersDraft;
+      $('#ocr-followers', root).focus();
+      return;
     }
     const rm = e.target.closest('[data-rm-img]');
     if (rm) {
