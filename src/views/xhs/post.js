@@ -36,6 +36,7 @@ import { FORMATS, expsFor, hasMetric, isImage } from '../../xhs/note-format.js';
 import { imageMedians } from '../../xhs/format-compare.js';
 import { bindFormatPicker, formatPickerHtml, formatView, inView } from './format-view.js';
 import { formatPickHtml, noteAdviceHtml, pickFormat } from './stage-notes.js';
+import { checkpointHtml, bindCheckpoints } from './checkpoints.js';
 
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
@@ -248,6 +249,7 @@ export async function renderPost([id], { isCurrent, keepY, previous }) {
         <div class="table-scroll mt-2"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th class="num" data-m="key">D+1</th><th class="num" data-m="inline">${image ? esc(t('nf.refCol', { n: imgRef.n })) : `${esc(t('crit.fixed'))} V${baseline?.version ?? ''}`}</th><th class="num" data-m="inline">D+2</th></tr></thead><tbody>${metricRows}</tbody></table></div>
         ${image ? `<p class="mt-2 text-[12px] text-muted">${esc(t(imgRef.ready ? (imgRef.reliable ? 'nf.refHelp' : 'nf.refHelpFew') : 'nf.refNone', { n: imgRef.n }))} ${esc(t('nf.videoOnly'))}</p>` : ''}
         <div class="mt-2">${relativeNote()}</div>
+        ${checkpointHtml(post, choice)}
         ${post.screenshots.length ? `<p class="mt-2 text-[13px]"><a class="link-btn" href="#/ocr/${encodeURIComponent(post.id)}">${esc(t('post.shots', { n: post.screenshots.length }))}</a></p>` : ''}
         <div class="mt-3 flex flex-wrap gap-2">${['d1', 'd2'].map((w) => `<a class="btn btn-secondary btn-sm" href="#/ocr/${encodeURIComponent(post.id)}/${w}">${icon('scan', 'size-4')}${esc(t(Object.values(post[w] ?? {}).some((v) => v != null) ? 'post.reShot' : 'post.shot', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</a>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('post.reShotHelp'))}</p>
@@ -267,6 +269,7 @@ export async function renderPost([id], { isCurrent, keepY, previous }) {
   });
 
   bindRecord(root,post,choice);
+  bindCheckpoints(root, post);
   bindFunnel(root, post, posts, baseline, model);
   bindAdSim(root, posts, { post, baseline, model });
   const takeAdFiles = bindAdUpload(root, id);

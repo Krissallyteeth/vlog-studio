@@ -6,6 +6,7 @@ import { windowOf } from './growth.js';
 import { noteFormat } from './note-format.js';
 import { median, stage } from './stats.js';
 import { stageDay } from './store.js';
+import { breakout, followUpState } from './breakout.js';
 
 const num = Number.isFinite;
 const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
@@ -82,6 +83,8 @@ export function decision(post, posts, baseline, { now = Date.now(), today = chin
       change: !ongoing && prev?.cost && !inProgress(prev.ad, now) && o.cost ? o.cost / prev.cost - 1 : null };
   });
   const out = { goal, d, group, budget, performance, usual, ceiling, n: prices.length, amount: 0 };
+  out.breakout = breakout(post, posts);
+  if (out.breakout && last && goal === 'follow' && today >= addDays(post.date, 3)) out.tracking = followUpState(post, today);
   const done = (action, reason = action) => ({ ...out, action, reason });
   const quote = (post.adQuotes ?? []).filter((q) => q.stage === (d === 'd1' ? 'D+1' : 'D+2')).sort((a,b) => b.capturedAt.localeCompare(a.capturedAt))[0];
   if (!last && quote?.decision === 'bought') return done('wait','boughtQuote');
@@ -113,6 +116,7 @@ export function decision(post, posts, baseline, { now = Date.now(), today = chin
     out.credit = last.credit;
     out.target = target;
     if (renewal.forecast > target) return done('stop', 'margin');
+    if (['observe', 'growing'].includes(out.tracking)) return done('hold', 'breakoutTrack');
     why = 'efficient';
   } else {
     const a = stage(post, d);

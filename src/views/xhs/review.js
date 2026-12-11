@@ -44,7 +44,7 @@ export function listReview(post,posts,baseline,model,growth,choice) {
   const r = review(post,posts,baseline,model);
   const last = choice.performance.at(-1);
   const items = [growth.paired ? 'D+2 '+say(growth.trend) : 'D+2 –',last ? say('record')+' · '+say(last.status) : '',actionLabel(choice)];
-  return `<div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-relaxed"><span class="badge ${tone(r.grade)}">${say(r.grade)}</span>${items.filter(Boolean).map((x) => `<span>${x}</span>`).join(' · ')}</div>`;
+  return `<div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-relaxed">${choice.breakout ? `<b class="badge cf-good">${esc(t('br.badge'))}</b>` : ''}<span class="badge ${tone(r.grade)}">${say(r.grade)}</span>${items.filter(Boolean).map((x) => `<span>${x}</span>`).join(' · ')}</div>`;
 }
 
 export function weeklyHtml(posts,baseline) {

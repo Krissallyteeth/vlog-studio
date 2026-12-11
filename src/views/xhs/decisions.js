@@ -61,8 +61,10 @@ export function decisionHtml(d, compact = false, round = false) {
     ${num(p.cost) ? `<p>${msg('unit',{cost:cash(p.cost),base:cash(p.base),n:p.n})}${ref(p.n)}${num(p.change) ? ' · ' + msg('diff',{pct:val('growth',p.change)}) : ''}</p>` : ''}
     </li>`).join('');
   return `<div class="text-[14px] leading-relaxed" data-final-ad>
+    ${d.breakout ? `<p class="mb-1"><b class="badge cf-good">${esc(t('br.badge'))}</b> ${esc(t('br.basis',{stage:d.breakout.stage.toUpperCase().replace('D','D+'),n:d.breakout.n,views:d.breakout.views,fans:d.breakout.fans,v:d.breakout.actualViews,f:d.breakout.actualFans}))}</p>` : ''}
     <p class="flex flex-wrap items-center gap-2"><strong>${heading}</strong>${badge(d.action,actionLabel(d))}</p>
     <p class="mt-1">${why} ${d.weakWatch && d.amount ? msg('weakWatch') : ''}</p>
+    ${d.tracking ? `<p class="mt-1">${esc(t('br.'+d.tracking))}</p>` : ''}
     ${amountHtml(d, compact)}
     ${orders && !compact ? `<div class="mt-3 text-[13px]"><strong>${round ? msg('roundReview', { n }) : msg('record')}</strong><ul class="mt-1">${orders}</ul>${round ? '' : `<details class="text-[12px] text-muted"><summary class="cursor-pointer">${msg('ruleTitle')}</summary>${msg('adRule')} ${msg('unusual')}</details>`}</div>` : ''}</div>`;
 }

@@ -66,6 +66,18 @@ const entry = (store, id, deleted, at) => ({ key: `${KIND[store]}:${id}`, kind: 
 export const getAll = (store) => run(store, 'readonly', (s) => s.getAll());
 export const getOne = (store, id) => run(store, 'readonly', (s) => s.get(id));
 
+// Store a checkpoint and its device-only images together, or leave both untouched.
+export async function putCheckpoint(post, shots, expectedStamp) {
+  await run(['posts', 'shots', 'outbox'], 'readwrite', ([posts, images, outbox]) => {
+    posts.get(post.id).onsuccess = ({ target }) => {
+      if (!target.result || target.result.updatedAt !== expectedStamp) return posts.transaction.abort();
+      for (const shot of shots) images.put(shot);
+      posts.put(post);
+      outbox.put(entry('posts', post.id, false, now()));
+    };
+  });
+}
+
 /** Local write: records + outbox entries in one transaction. */
 export const putMany = (store, list, expectedStamps) =>
   run(KIND[store] ? [store, 'outbox'] : store, 'readwrite', (stores) => {

@@ -4,6 +4,7 @@ import { buildBaseline } from './stats.js';
 import { deleteOne, getAll, getMetaValue, getOne, putMany, replaceStores, setMetaValue } from './db.js';
 import { normalizeSearchPick } from './search-evidence.js';
 import { cleanPeer } from './peer.js';
+import { normalizePoints } from './checkpoints.js';
 
 /*
  * Repository for 小红书 records. Device-only: nothing here is uploaded or synced.
@@ -194,6 +195,7 @@ export function normalizePost(raw = {}, now = Date.now()) {
     // platform's peer median and rank, traffic sources, audience.
     d1Meta: noteMeta(raw.d1Meta, raw.d1),
     d2Meta: noteMeta(raw.d2Meta, raw.d2),
+    checkpoints: normalizePoints(raw.checkpoints),
     source: raw.source ?? null, // { file, sheet, row, importedAt, cells: { col: { v, f, w } } }
     screenshots: Array.isArray(raw.screenshots) ? raw.screenshots.filter((x) => typeof x === 'string') : [],
     createdAt: num(raw.createdAt) ?? now,

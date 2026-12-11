@@ -644,6 +644,6 @@ function savedShotsHtml(shots, posts, postId) {
   return `<details class="card fold mt-4" id="ocr-shots" ${open ? 'open' : ''}><summary class="fold-summary"><span class="min-w-0 flex-1"><span class="block text-[16px] font-semibold">${esc(t('ocr.saved.title'))}</span><span class="fold-preview">${esc(t('ocr.saved.summary', { n: mine.length, size: kb >= 1024 ? `${(kb / 1024).toFixed(1)}MB` : `${kb.toFixed(0)}KB` }))}</span></span>${icon('chevronDown', 'size-5 fold-chevron text-muted')}</summary>
     <ul class="fold-body flex flex-col gap-1.5 text-[13px]">${mine
       .sort((a, b) => b.createdAt - a.createdAt)
-      .map((s) => `<li class="flex items-center gap-2"><button type="button" class="link-btn" data-shot="${esc(s.id)}">${esc(s.name || s.id)}</button><span class="text-muted">${esc(title(s.postId))} · ${s.stage === 'd2' ? 'D+2' : 'D+1'} · ${((s.blob?.size ?? 0) / 1024).toFixed(0)}KB</span><button type="button" class="link-btn text-danger ml-auto" data-del-shot="${esc(s.id)}">${esc(t('common.delete'))}</button></li>`)
+      .map((s) => `<li class="flex items-center gap-2"><button type="button" class="link-btn" data-shot="${esc(s.id)}">${esc(s.name || s.id)}</button><span class="text-muted">${esc(title(s.postId))} · ${s.pointKey ? esc(s.stage + ' · ' + s.pointKey.split('/')[0].replace('T',' ')) : s.stage === 'd2' ? 'D+2' : 'D+1'} · ${((s.blob?.size ?? 0) / 1024).toFixed(0)}KB</span><button type="button" class="link-btn text-danger ml-auto" data-del-shot="${esc(s.id)}">${esc(t('common.delete'))}</button></li>`)
       .join('')}</ul></details>`;
 }
