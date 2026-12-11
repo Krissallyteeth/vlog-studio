@@ -6,7 +6,8 @@ import { fmt, yuan, signedPct } from '../../xhs/format.js';
 import { noteFormat } from '../../xhs/note-format.js';
 import { stageFromDates } from '../../xhs/store.js';
 import { ordered } from '../../xhs/stats.js';
-import { followerCosts, coverResults, organicExample } from '../../xhs/post-comparison.js';
+import { followerCosts, coverResults } from '../../xhs/post-comparison.js';
+import { contentIdeas } from '../../xhs/content-ideas.js';
 import { actionLabel } from './decisions.js';
 
 const msg = (key, vars) => esc(t('pc.' + key, vars));
@@ -55,24 +56,38 @@ function costPlot(rows, format) {
     ${zero ? '<p class="text-[12px] text-muted">'+msg('zeroPosts',{n:zero})+'</p>' : ''}</figure>`;
 }
 
-function costCard(posts, choices, formats) {
+function ideasHtml(posts, format, usePairResults) {
+  const result = contentIdeas(posts,format,usePairResults);
+  if (!result) return '';
+  const {best, slow, seed, ideas} = result;
+  const {post,tied,total} = best;
+  const source = link(post)+' · '+msg('organicBest',{format:t('nf.'+format),n:total,views:count(post.d1.views),fans:count(post.d1.newFollowers)})+(tied>1?' · '+msg('tied',{n:tied}):'');
+  const idea = item => {
+    const approach = slow ? 'slow' : format;
+    const headline = msg(slow ? 'ideaSlow' : 'ideaMix',{seed,topic:item.topic});
+    const evidence = msg('ideaMetric',{metric:t(item.metric==='ctr'?'m.ctr':'fn.m.saveRate'),value:fmt('ctr',item.value),middle:fmt('ctr',item.middle),n:item.n});
+    const history = item.paired ? msg('ideaSeen',{n:item.paired,fans:count(item.fans)}) : msg('ideaNew');
+    return `<div class="mt-2"><h4 class="font-semibold">${headline}</h4><p>${msg('recipe.'+approach+'.'+item.metric,{topic:item.topic})}</p>
+      <p class="mt-1 text-[13px]">${link(item.post)} · ${evidence}</p><p class="text-[12px] text-muted">${history}</p></div>`;
+  };
+  return `<div data-content-ideas class="mt-3"><p class="text-[13px]">${source}</p>
+    ${ideas.length ? idea(ideas[0]) : '<p class="mt-2">'+msg('ideaRepeat.'+(slow?'slow':format))+'</p>'}
+    ${ideas.length > 1 ? '<details class="mt-2"><summary class="cursor-pointer link-btn">'+msg('ideaOther')+'</summary>'+idea(ideas[1])+'</details>' : ''}</div>`;
+}
+
+function costCard(posts, choices, formats, usePairResults) {
   const rows = followerCosts(posts,choices);
   const recommended = rows.filter(r => r.recommended);
   const recent = posts.find(p => p.date && choices.get(p.id).goal === 'follow' && choices.get(p.id).action !== 'closed');
   const decisions = recommended.length ? recommended : recent ? [{post:recent,choice:choices.get(recent.id)}] : [];
   const plots = formats.map(f => costPlot(rows,f)).join('');
-  const examples = formats.map(f => {
-    const best = organicExample(posts.filter(p => noteFormat(p) === f));
-    if (!best) return '';
-    const {post,tied,total} = best;
-    return `<p class="mt-2">${link(post)}<br>${msg('organicBest',{format:t('nf.'+f),n:total,views:count(post.d1.views),fans:count(post.d1.newFollowers)})}${tied>1?' · '+msg('tied',{n:tied}):''}</p>`;
-  }).join('');
+  const examples = formats.map(f => ideasHtml(posts,f,usePairResults)).join('');
   return `<section class="card mb-3" id="follower-costs">
     <div class="grid gap-4 lg:grid-cols-2">
       <div class="min-w-0 text-[14px]"><h2 class="font-bold">${msg('costTitle')}</h2>
         <p class="mt-2 font-semibold">${recommended.length ? msg('candidates',{n:recommended.length}) : msg('noSpend')}</p>
         ${decisions.map(r => `<p class="mt-2">${link(r.post)} · <b>${actionLabel(r.choice)}</b><br>${costReason(r.choice)}</p>`).join('')}
-        ${examples ? `<div class="mt-4 border-t border-line pt-3"><h3 class="font-bold">${msg('organicTitle')}</h3>${examples}<p class="mt-1 text-[13px] text-muted">${msg('organicTry')}</p></div>` : ''}</div>
+        ${examples ? `<div class="mt-4 border-t border-line pt-3"><h3 class="font-bold">${msg('organicTitle')}</h3>${examples}<p class="mt-2 text-[12px] text-muted">${msg('ideaLearn')}</p></div>` : ''}</div>
       ${plots ? `<div class="min-w-0"><h3 class="font-bold">${msg('pastCost')}</h3>${plots}</div>` : ''}
     </div>
     ${rows.length ? `<details class="mt-4 border-t border-line pt-2"><summary class="link-btn cursor-pointer">${msg('costDetails',{n:rows.length})}</summary>
@@ -109,23 +124,25 @@ function coverCard(posts, field) {
     ${examples.length ? '<p class="mt-3 text-[12px] text-muted">'+msg('examples')+'</p><ul class="text-[13px]">'+examples.map(p=>'<li class="mt-1">'+link(p)+' · '+fmt('ctr',p.d1.ctr)+(p.coverRatio?' · '+esc(p.coverRatio):'')+'</li>').join('')+'</ul>' : ''}`;
 }
 
-export function comparisonSection(posts, choices) {
+export function comparisonSection(posts, choices, usePairResults = true) {
   const list = ordered(posts).reverse();
   if (!list.length) return {html:'',bind(){}};
   const first = list.find(p=>p.date) ?? list[0];
   const options = list.map(p=>`<option value="${esc(p.id)}" ${p===first?'selected':''}>${esc(title(p))}</option>`).join('');
   const select = (attr, opts, label) => '<select class="input mt-1" '+attr+' aria-label="'+label+'">'+opts+'</select>';
-  const metricOpts = ['views','newFollowers'].map(k=>'<option value="'+k+'">'+esc(t('m.'+k))+'</option>').join('');
-  const coverOpts = ['coverOrient','coverRatio'].map(k=>'<option value="'+k+'">'+esc(t(k==='coverOrient'?'pc.orientation':'fmt.coverRatio'))+'</option>').join('');
+  const metrics = ['newFollowers','views'];
+  const coverFields = ['coverRatio','coverOrient'];
+  const metricOpts = metrics.map(k=>'<option value="'+k+'">'+esc(t('m.'+k))+'</option>').join('');
+  const coverOpts = coverFields.map(k=>'<option value="'+k+'">'+esc(t(k==='coverOrient'?'pc.orientation':'fmt.coverRatio'))+'</option>').join('');
   const formats = [...new Set(list.map(noteFormat))];
   const formatsControl = formats.length > 1 ? select('data-cover-format',formats.map(f=>'<option value="'+f+'">'+esc(t('nf.'+f))+'</option>').join(''),msg('format')) : '';
   const covers = (format,field) => coverCard(list.filter(p=>noteFormat(p)===format),field);
-  const html = costCard(list,choices,formats)+`<div class="mb-3 grid min-w-0 gap-3 lg:grid-cols-2" id="post-comparison">
+  const html = costCard(list,choices,formats,usePairResults)+`<div class="mb-3 grid min-w-0 gap-3 lg:grid-cols-2" id="post-comparison">
     <section class="card min-w-0"><h2 class="font-bold">${msg('growthTitle')}</h2>
     <div class="mt-2 grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto]">${select('data-growth-post',options,msg('post'))}${select('data-growth-metric',metricOpts,msg('metric'))}</div>
-    <div data-growth-result>${growthCard(first,list,'views')}</div></section>
+    <div data-growth-result>${growthCard(first,list,metrics[0])}</div></section>
     <section class="card min-w-0"><h2 class="font-bold">${msg('coverTitle')}</h2><p class="mt-1 text-[12px] text-muted">${msg('coverNote')}</p>
-    <div class="mt-1 flex gap-2">${formatsControl}${select('data-cover-field',coverOpts,msg('coverType'))}</div><div data-cover-result>${covers(formats[0],'coverOrient')}</div></section></div>`;
+    <div class="mt-1 flex gap-2">${formatsControl}${select('data-cover-field',coverOpts,msg('coverType'))}</div><div data-cover-result>${covers(formats[0],coverFields[0])}</div></section></div>`;
   function bind(root) {
     const panel = root.querySelector('#post-comparison');
     panel.addEventListener('change', e=>{

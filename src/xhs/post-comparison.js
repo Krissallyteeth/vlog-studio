@@ -2,6 +2,7 @@ import { noteFormat } from './note-format.js';
 import { median } from './stats.js';
 import { windowOf } from './growth.js';
 import { stageFromDates } from './store.js';
+import { addDays } from '../lib/dates.js';
 
 export function followerCosts(posts, choices) {
   const rows = [];
@@ -38,14 +39,18 @@ export function organicExample(posts) {
 
 // Missing counts and observed zeros lead to different follow-up tasks.
 export function checkpointDue(post, today, candidate) {
-  if (!candidate && !post.checkpoints?.length) return null;
+  if (!candidate) return null;
   const stage = stageFromDates(post.date,today);
-  if (!['D+3','D+4'].includes(stage)) return null;
-  const rows = (post.checkpoints ?? []).filter(r => r.at.slice(0,10) === today);
-  const views = rows.some(r => Number.isFinite(r.values.views));
-  const fans = rows.some(r => Number.isFinite(r.values.newFollowers));
-  if (views && fans) return null;
-  return { stage, missing: !views && !fans ? 'both' : views ? 'fans' : 'views' };
+  if (!['D+2','D+3','D+4'].includes(stage)) return null;
+  for (const day of [3,4]) {
+    const date = addDays(post.date,day);
+    if (date < today || date > addDays(today,1)) continue;
+    const rows = (post.checkpoints ?? []).filter(r => r.at.slice(0,10) === date);
+    const views = rows.some(r => Number.isFinite(r.values.views));
+    const fans = rows.some(r => Number.isFinite(r.values.newFollowers));
+    if (!views || !fans) return { stage:'D+'+day,date,upcoming:date>today,missing: !views && !fans ? 'both' : views ? 'fans' : 'views' };
+  }
+  return null;
 }
 
 export function coverResults(posts, field) {

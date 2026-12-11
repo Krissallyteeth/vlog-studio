@@ -13,7 +13,7 @@ import { MIN_COMPARE, isImage, isValidRecord } from '../../xhs/note-format.js';
 import { writeTrial } from '../../xhs/db.js';
 import { notifyChanged } from '../../xhs/store.js';
 import { checkpointDue } from '../../xhs/post-comparison.js';
-import { breakout } from '../../xhs/breakout.js';
+import { breakout, trackCheckpoints } from '../../xhs/breakout.js';
 
 
 const text = (key, vars) => esc(t(key, vars));
@@ -106,8 +106,12 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
   const format = view === 'image' ? 'image' : 'video';
   const ads = todayAds(posts, baseline, model, today, settings, choices).filter((r) => view === 'all' || isImage(r.post) === (format === 'image'));
   const late = posts.filter(p=>view === 'all' || isImage(p) === (format === 'image')).flatMap(p=>{
-    const due = checkpointDue(p,today,choices ? choices.get(p.id)?.breakout : breakout(p,posts));
-    return due ? ['<p><a class="link-btn text-[13px]" href="'+postUrl(p.id)+'/checkpoints">'+text('pc.due.'+due.missing,{stage:due.stage,title:p.title})+'</a></p>'] : [];
+    const candidate = choices ? choices.get(p.id)?.breakout : breakout(p,posts);
+    const due = checkpointDue(p,today,trackCheckpoints(p,posts,candidate));
+    if (!due) return [];
+    const vars = {stage:due.stage,title:p.title,date:due.date};
+    return [due.upcoming ? '<p class="text-[13px]">'+text('pc.due.next',vars)+'</p>'
+      : '<p><a class="link-btn text-[14px]" href="'+postUrl(p.id)+'/checkpoints">'+text('pc.due.'+due.missing,vars)+'</a></p>'];
   }).join('');
   const due = posts.filter((p) => (view === 'all' || isImage(p) === (format === 'image')) && p.date && p.date < today && addDays(p.date,7) >= today)
     .map((p) => ({ p, key: p.d1?.views == null ? 'd1' : p.d2?.views == null && addDays(p.date,2) <= today ? 'd2' : null }))
@@ -129,8 +133,9 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
   const emptyKey = format === 'image' ? (validImages <= MIN_COMPARE ? 'today.noImageBase' : 'today.noCheck') : baseline ? 'today.noCheck' : 'today.noBaseline';
   const html = `<div class="grid gap-3 mb-4 md:grid-cols-2" id="today-tasks">
     <section class="card"><h2 class="text-[18px] font-bold">${text('today.ads')}</h2><p class="text-[12px] text-muted">${esc(today)}</p>
+      ${late ? '<div data-checkpoint-task class="mt-2 rounded-lg bg-surface-2 p-3"><b>'+text('pc.due.heading')+'</b>'+late+'</div>' : ''}
       ${ads.length ? `<ul class="mt-2 text-[14px]">${adRow(ads[0])}</ul>${ads.length > 1 ? `<details><summary class="link-btn">${text('today.moreAds', { n: ads.length - 1 })}</summary><ul class="text-[14px]">${ads.slice(1).map(adRow).join('')}</ul></details>` : ''}` : `<p class="mt-2">${text('today.noAds')}</p>`}
-      <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a>${reminder}${late ? '<div class="mt-2 border-t border-line pt-2">'+late+'</div>' : ''}</section>
+      <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a>${reminder}</section>
     <section class="card text-[14px]"><h2 class="mb-2 text-[18px] font-bold">${text(format === 'image' ? 'today.nextImage' : 'today.next')}</h2>
       ${featured ? card(featured) : `<p>${text(emptyKey)}</p><a class="link-btn" href="#/ocr">${text('nav.ocr')}</a>`}
       ${latestResult ? `<p class="mt-3 border-t border-line pt-2"><b>${text('today.last')}</b> · <a class="link-btn" href="${postUrl(latestResult.targetId)}">${esc(byId.get(latestResult.targetId)?.title)}</a><br>${text(format === 'image' ? 'today.resultImage' : 'today.result', { m: metricName(latestResult.metric), before: value(latestResult.metric, latestResult.before), after: value(latestResult.metric, outcome(latestResult).value) })}</p>` : ''}

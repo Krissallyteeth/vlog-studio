@@ -2,17 +2,17 @@ import { t } from '../../i18n/index.js';
 import { esc } from '../../ui/dom.js';
 
 /*
- * Small single-series line chart (one measure per chart — never two y-axes).
+ * Post comparisons use dots; the account history uses a line (one measure per chart — never two y-axes).
  *  - series colour: reference palette slot 1 (blue), stepped for dark mode via CSS variables
  *  - natural posts: filled dots; ad-mixed posts: hollow rings (shape, not colour alone)
  *  - fixed median: dashed grey reference line, direct-labelled
- *  - optional second series `y2` (the natural part of a count, ad traffic taken out): dashed, same axis
+ *  - optional second series `y2` (the natural part of a count, ad traffic taken out): square markers on the same axis
  *  - hover/focus: crosshair snaps to the nearest post, tooltip lists title, value, vs baseline
  */
 
-export function lineChart(host, { points, baseline = null, baselineLabel = '', format, height = 190, title = '', countMax, selected, onSelect }) {
+export function metricChart(host, { points, baseline = null, baselineLabel = '', format, height = 190, title = '', countMax, selected, onSelect, connect = false }) {
   host.classList.add('chart-host');
-  host._chart = { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect };
+  host._chart = { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect, connect };
   if (!host._observer && typeof ResizeObserver !== 'undefined') {
     host._observer = new ResizeObserver(() => draw(host));
     host._observer.observe(host);
@@ -21,7 +21,7 @@ export function lineChart(host, { points, baseline = null, baselineLabel = '', f
 }
 
 function draw(host) {
-  const { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect } = host._chart;
+  const { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect, connect } = host._chart;
   const W = Math.max(260, host.clientWidth || 600);
   const H = height;
   const pad = { l: 46, r: 14, t: 14, b: 24 };
@@ -48,7 +48,7 @@ function draw(host) {
   const ticks = [lo, (lo + hi) / 2, hi];
   const path = [];
   let pen = false;
-  points.forEach((p, i) => {
+  if (connect) points.forEach((p, i) => {
     if (typeof p.y !== 'number') {
       pen = false;
       return;
@@ -56,28 +56,15 @@ function draw(host) {
     path.push(`${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`);
     pen = true;
   });
-  // The natural part: only drawn where an ad took some away (elsewhere it is the line itself).
-  const path2 = [];
-  let pen2 = false;
-  points.forEach((p, i) => {
-    const v = typeof p.y2 === 'number' ? p.y2 : typeof p.y === 'number' && !p.admixed ? p.y : null;
-    if (v == null) {
-      pen2 = false;
-      return;
-    }
-    path2.push(`${pen2 ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`);
-    pen2 = true;
-  });
-  const hasY2 = points.some((p) => typeof p.y2 === 'number');
   const every = Math.ceil(points.length / Math.max(2, Math.floor((W - pad.l) / 70)));
   host.innerHTML = `
     <svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(title)}">
       ${ticks.map((v) => `<line class="chart-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text class="chart-tick" x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${esc(format(v))}</text>`).join('')}
       ${points.map((p, i) => (i % every === 0 || i === points.length - 1 ? `<text class="chart-tick" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p.label)}</text>` : '')).join('')}
       ${typeof baseline === 'number' ? `<line class="chart-base" x1="${pad.l}" x2="${W - pad.r}" y1="${y(baseline)}" y2="${y(baseline)}"/><text class="chart-base-label" x="${W - pad.r}" y="${y(baseline) - 5}" text-anchor="end">${esc(baselineLabel)} ${esc(format(baseline))}</text>` : ''}
-      <path class="chart-line" d="${path.join('')}"/>
+      ${connect ? `<path class="chart-line" d="${path.join('')}"/>` : ''}
       ${Number.isFinite(points[selected]?.y) ? `<circle fill="none" stroke="currentColor" cx="${x(selected)}" cy="${y(points[selected].y)}" r="8"/>` : ''}
-      ${hasY2 ? `<path class="chart-line-2" d="${path2.join('')}"/>${points.map((p, i) => (typeof p.y2 === 'number' ? `<rect class="chart-dot-2" x="${x(i) - 3.5}" y="${y(p.y2) - 3.5}" width="7" height="7"/>` : '')).join('')}` : ''}
+      ${points.map((p,i) => Number.isFinite(p.y2) ? `<rect class="chart-dot-2" x="${x(i)-3.5}" y="${y(p.y2)-3.5}" width="7" height="7"/>` : '').join('')}
       ${points
         .map((p, i) =>
           typeof p.y === 'number'
@@ -135,16 +122,22 @@ function draw(host) {
     return best;
   };
   let focusIdx = selected ?? points.length - 1;
-  if (onSelect) svg.addEventListener('click', e => onSelect(nearest(e.clientX)));
+  svg.addEventListener('click', e => {
+    focusIdx = nearest(e.clientX);
+    if (onSelect) onSelect(focusIdx);
+    else show(focusIdx);
+  });
   svg.addEventListener('pointermove', (e) => show((focusIdx = nearest(e.clientX))));
-  svg.addEventListener('pointerleave', () => {
+  const hide = () => {
     tip.hidden = true;
     cross.setAttribute('visibility', 'hidden');
-  });
+  };
+  svg.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hide(); });
   const hit = host.querySelector('.chart-hit');
   hit.addEventListener('focus', () => show(focusIdx));
-  hit.addEventListener('blur', () => (tip.hidden = true));
+  hit.addEventListener('blur', hide);
   hit.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hide();
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       focusIdx = Math.min(points.length - 1, Math.max(0, focusIdx + (e.key === 'ArrowRight' ? 1 : -1)));

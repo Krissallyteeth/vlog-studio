@@ -1,6 +1,7 @@
 import { windowOf, comparable } from './growth.js';
 import { noteFormat } from './note-format.js';
 import { pointsTrend } from './checkpoints.js';
+import { median } from './stats.js';
 
 const eligible = (p, stage) => p[stage]?.views > 0 && Number.isFinite(p[stage]?.newFollowers);
 const p90 = (numbers) => numbers.sort((a,b) => a-b)[Math.ceil(numbers.length * .9) - 1];
@@ -25,6 +26,17 @@ export function breakout(post, posts) {
     }
   }
   return null;
+}
+
+export function trackCheckpoints(post, posts, candidate) {
+  if (!candidate) return false;
+  const group = windowOf(post).group;
+  if (candidate.stage !== 'd1' || !eligible(post,'d2') || !comparable(group)) return true;
+  const peers = posts.filter(p => p.date < post.date && noteFormat(p) === noteFormat(post) &&
+    eligible(p,'d2') && windowOf(p).group === group);
+  if (peers.length < 5) return true;
+  return !(post.d2.views < median(peers.map(p=>p.d2.views)) &&
+    post.d2.newFollowers < median(peers.map(p=>p.d2.newFollowers)));
 }
 
 export function followUpState(post, today) {

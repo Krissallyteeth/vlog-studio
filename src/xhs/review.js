@@ -6,7 +6,7 @@ import { funnelValues, postFunnel } from './funnel.js';
 
 const num = Number.isFinite;
 export const natural = (p) => !['check','early'].includes(windowOf(p).group);
-export const slowKorean = (p) => /slow\s*korean|슬로우\s*코리안|慢速韩语|慢速韓語/i.test([p.contentType,...(p.subTypes ?? []),p.title].join(' '));
+export const slowKorean = (p) => /slow\s*korean|슬로우\s*(?:코리안|한국어)|느린\s*한국어|慢速[韩韓][语語]/i.test([p.contentType,...(p.subTypes ?? []),p.title].join(' '));
 
 export function editKey(post, step, metric) {
   if (isImage(post)) return 'img' + step[0].toUpperCase() + step.slice(1);

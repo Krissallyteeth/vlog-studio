@@ -8,6 +8,7 @@ import { comparisonSection } from './post-comparison.js';
 import { budgetHtml, bindBudget, groupHtml, actionLabel } from './decisions.js';
 import { dashboardTasks } from './today.js';
 import { t } from '../../i18n/index.js';
+import { addDays } from '../../lib/dates.js';
 import { navigate, settleScroll } from '../../router.js';
 import { $, confirmDialog, esc, toast } from '../../ui/dom.js';
 import { icon } from '../../ui/icons.js';
@@ -15,7 +16,7 @@ import { fmt, signedPct, won, yuan } from '../../xhs/format.js';
 import { METRIC } from '../../xhs/metrics.js';
 import { BASELINE_SIZE, adTotals, buildBaseline, criteria, judge, median, medians, ordered, relDiff, stage, validPosts } from '../../xhs/stats.js';
 import { activeBaseline, addBaseline, getBaselines, getSettings, listIncome, listPosts, onXhsChange } from '../../xhs/store.js';
-import { chartLegend, lineChart } from './charts.js';
+import { chartLegend, metricChart } from './charts.js';
 import { relativeNote, xhsPage } from './shell.js';
 import { adAnalysisSection } from './ads.js';
 import { insightList } from './insight-text.js';
@@ -163,7 +164,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const orders = orderFacts(all);
   const choices = new Map(all.map(post => [post.id, decision(post, all, baseline, { today, model, settings:settings.adPolicy, orders })]));
   const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, today, view, settings.adPolicy, choices);
-  const comparison = comparisonSection(shown, choices);
+  const comparison = comparisonSection(shown, choices, !model.factors.locked);
   const grouped = (view === 'all' ? [posts,imgs] : [shown]).map(group => {
     if (group.filter(p=>Number.isFinite(p.d2?.views)).length < 2) return '';
     const table = groupHtml(group);
@@ -320,7 +321,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   bindBudget(root);
   if (!empty) {
     const account = $('[data-chart="followers"]',root);
-    if (account) lineChart(account, { points:list.map(p => ({y:p.followers,label:`#${p.no ?? ''}`,title:p.title,date:p.date})), format:v=>fmt('views',v),title:t('dash.fans') });
+    if (account) metricChart(account, { connect:true, points:list.map(p => ({y:p.followers,label:`#${p.no ?? ''}`,title:p.title,date:p.date})), format:v=>fmt('views',v),title:t('dash.fans') });
     const picker = $('#fan-post',root);
     const maxFans = Math.max(0,...list.flatMap(p=>[p.d1?.newFollowers,p.d2?.newFollowers]).filter(Number.isFinite));
     let chartStage = 'd1';
@@ -340,12 +341,12 @@ export async function renderDashboard({ isCurrent, keepY }) {
       $('#fan-chart-title',root).textContent = title;
       $('#fan-reading',root).innerHTML = `<p class="font-semibold">${esc(t(Number.isFinite(total)?'dash.fanCount':'dash.fanMissing',{day,n:fmt('views',total)}))}</p>
         ${change ? '<p class="mt-1 text-[14px]">'+esc(change)+'</p>' : ''}${points[selected].admixed && Number.isFinite(total) ? '<p class="mt-1 text-[12px] text-muted">'+esc(t('dash.fanPaid'))+'</p>' : ''}`;
-      lineChart($('[data-chart="newFollowers"]',root),{points,selected,countMax:maxFans,format:v=>fmt('views',v),title,
+      metricChart($('[data-chart="newFollowers"]',root),{points,selected,countMax:maxFans,format:v=>fmt('views',v),title,
         onSelect:i=>{picker.value=list[i].id;drawFans();}});
     };
     picker.addEventListener('change',drawFans);
     // D+1 or D+2 (remembered). A point is "with ads" when an ad ran before that stage's data cut;
-    // for counts the natural part (ad report numbers taken out) is drawn as a second, dashed line.
+    // For count metrics a square marks the estimated organic portion, when available.
     const drawCharts = (which) => {
       root.querySelectorAll('[data-chart-stage]').forEach((b) => {
         b.classList.toggle('is-active', b.dataset.chartStage === which);
@@ -369,7 +370,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
       const ref = (key) => (imgRef ? imgRef[key] : which === 'd1' ? baseline?.medians[key] ?? null : median(list.filter((p) => !withAd(p)).map((p) => stage(p, 'd2')[key]).filter((v) => typeof v === 'number')));
       const refLabel = imgRef ? t('nf.chartRef') : which === 'd1' ? `V${baseline?.version ?? ''}` : t('dash.d2Median');
       for (const k of chartKeys) {
-        lineChart($(`[data-chart="${k}"]`, root), { points: points(k), baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
+        metricChart($(`[data-chart="${k}"]`, root), { points: points(k), baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
       }
     };
     try {
@@ -440,8 +441,14 @@ export async function renderDashboard({ isCurrent, keepY }) {
     if (row) navigate(`/data/posts/${encodeURIComponent(row.dataset.goto)}`);
   });
   const off = onXhsChange(() => navigate('/xhs', { replace: true }));
+  const refreshDay = () => {
+    if (isCurrent() && !document.hidden && chinaDay() !== today) navigate('/xhs', { replace:true });
+  };
+  const nextDay = Date.parse(addDays(today,1)+'T00:00:00+08:00');
+  const rollover = setTimeout(refreshDay,Math.max(0,nextDay-Date.now())+100);
+  document.addEventListener('visibilitychange',refreshDay);
   settleScroll({ keepY });
-  return { kind: 'xhs-dash', destroy: off };
+  return { kind:'xhs-dash', destroy() { off(); clearTimeout(rollover); document.removeEventListener('visibilitychange',refreshDay); } };
 }
 
 /** Long-term view: fixed baseline vs recent 5 / recent 10 / all valid posts (shown from 20 posts). */
