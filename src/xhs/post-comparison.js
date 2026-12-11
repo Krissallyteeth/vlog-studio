@@ -25,6 +25,17 @@ export function followerCosts(posts, choices) {
     (a.cost ?? Infinity) - (b.cost ?? Infinity) || b.post.date.localeCompare(a.post.date));
 }
 
+// The first-day capture closes before D+1 ad orders start.
+export function organicExample(posts) {
+  const eligible = posts.filter(p => !['early','check'].includes(windowOf(p).group) &&
+    p.d1?.views > 0 && Number.isFinite(p.d1.newFollowers) && p.d1.newFollowers >= 0);
+  if (eligible.length < 2) return null;
+  const peak = Math.max(...eligible.map(p => p.d1.newFollowers));
+  const best = eligible.filter(p => p.d1.newFollowers === peak);
+  if (best.length === eligible.length) return null;
+  return { post:best[0], tied:best.length, total:eligible.length };
+}
+
 // Missing counts and observed zeros lead to different follow-up tasks.
 export function checkpointDue(post, today, candidate) {
   if (!candidate && !post.checkpoints?.length) return null;

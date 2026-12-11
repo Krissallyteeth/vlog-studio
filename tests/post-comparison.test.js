@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { followerCosts, coverResults, checkpointDue } from '../src/xhs/post-comparison.js';
+import { followerCosts, coverResults, checkpointDue, organicExample } from '../src/xhs/post-comparison.js';
 import { normalizePost } from '../src/xhs/store.js';
 import { pickFormat } from '../src/views/xhs/stage-notes.js';
 
@@ -22,6 +22,19 @@ it('keeps unknown cover ratios unknown and excludes pre-cutoff paid clicks',()=>
   expect(coverResults([a,b,{...b,id:'c',ads:[{stage:'D',executed:true}]}],'coverRatio').groups).toEqual([{n:1,ctr:.2,value:'9:16'}]);
   expect(pickFormat(b,'coverOrient','landscape').coverRatio).toBe('');
   expect(normalizePost({...a,...pickFormat(a,'coverRatio','1:1')})).toMatchObject({coverRatio:'1:1',coverOrient:''});
+});
+
+it('finds an editorial example from observed pre-ad follows and preserves ties and zeros',()=>{
+  const a=post('a',{d1:{views:320,newFollowers:7}});
+  const b=post('b',{d1:{views:80,newFollowers:7}});
+  const c=post('c',{d1:{views:55,newFollowers:0}});
+  const afterCutoff={...a,ads:[{stage:'D+1',goal:'关注'}]};
+  const mixed={...a,ads:[{stage:'D',goal:'关注'}]};
+  const unknown=post('unknown',{d1:{views:120}});
+  expect(organicExample([afterCutoff,b,c,mixed,unknown])).toMatchObject({post:{id:'a'},tied:2,total:3});
+  expect(organicExample([a,b])).toBeNull();
+  expect(organicExample([a,mixed,unknown])).toBeNull();
+  expect(organicExample([c,unknown])).toBeNull();
 });
 
 it('asks only for missing D+3 or D+4 data on tracked posts and accepts real zero counts',()=>{

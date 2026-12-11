@@ -6,7 +6,7 @@ import { fmt, yuan, signedPct } from '../../xhs/format.js';
 import { noteFormat } from '../../xhs/note-format.js';
 import { stageFromDates } from '../../xhs/store.js';
 import { ordered } from '../../xhs/stats.js';
-import { followerCosts, coverResults } from '../../xhs/post-comparison.js';
+import { followerCosts, coverResults, organicExample } from '../../xhs/post-comparison.js';
 import { actionLabel } from './decisions.js';
 
 const msg = (key, vars) => esc(t('pc.' + key, vars));
@@ -20,32 +20,64 @@ function bar(label, value, max, display) {
   return `<div class="pc-bar"><div><span>${label}</span><b>${display}</b></div><div aria-hidden="true"><i style="width:${max > 0 ? Math.min(100,100*value/max) : 0}%"></i></div></div>`;
 }
 
-function costCard(posts, choices) {
+function costReason(d) {
+  const why = esc(t(['zeroResult','bundle'].includes(d.reason) ? 'coach.'+d.reason : 'coach.reason.'+d.reason));
+  const forecast = d.renewal && d.goal === 'follow' && Number.isFinite(d.target)
+    ? msg('renewal',{cost:yuan(d.renewal.forecast),target:yuan(d.target)}) : '';
+  return [why,forecast].filter(Boolean).join(' ');
+}
+
+function costRow(row) {
+  let verdict = msg('few');
+  if (!row.orders) verdict = msg('untested');
+  else if (row.followers === 0) verdict = msg('zero');
+  else if (row.reference != null) {
+    const ratio = Math.round(100*(row.cost/row.reference-1));
+    verdict = msg(ratio < 0 ? 'cheaper' : ratio > 0 ? 'dearer' : 'similar', {pct:Math.abs(ratio),base:yuan(row.reference),n:row.n});
+    if (row.n === 2) verdict += ' · '+esc(t('coach.ref'));
+  }
+  const d = row.choice;
+  return `<tr class="pc-cost-row"><th scope="row">${link(row.post)}<small>${esc(t('nf.'+noteFormat(row.post)))} · ${esc(row.post.date)}</small></th>
+    <td><span class="pc-mobile-label">${msg('unit')}</span><b>${row.cost == null ? '—' : esc(yuan(row.cost))}</b><small>${row.orders ? msg('cashCount',{cash:yuan(row.spend),n:row.followers,orders:row.orders}) : msg('untested')}</small></td>
+    <td><span class="pc-mobile-label">${msg('vsOthers')}</span>${verdict}</td><td><span class="pc-mobile-label">${esc(t('coach.action'))}</span><b>${actionLabel(d)}</b><small>${costReason(d)}</small></td></tr>`;
+}
+
+function costPlot(rows, format) {
+  const group = rows.filter(r => noteFormat(r.post) === format);
+  const priced = group.filter(r => Number.isFinite(r.cost)).sort((a,b) => a.cost-b.cost);
+  const zero = group.filter(r => r.orders > 0 && r.followers === 0).length;
+  if (!priced.length && !zero) return '';
+  const subset = priced.length > 5;
+  const shown = subset ? [...priced.slice(0,3),priced.at(-1)] : priced;
+  const max = priced.at(-1)?.cost;
+  return `<figure class="mt-3"><figcaption class="text-[13px]"><b>${esc(t('nf.'+format))}</b> · ${msg(subset?'costRange':'costScale')}</figcaption>
+    ${shown.map(r => bar(link(r.post),r.cost,max,esc(yuan(r.cost)))).join('')}
+    ${zero ? '<p class="text-[12px] text-muted">'+msg('zeroPosts',{n:zero})+'</p>' : ''}</figure>`;
+}
+
+function costCard(posts, choices, formats) {
   const rows = followerCosts(posts,choices);
-  const n = rows.filter(r=>r.recommended).length;
-  const show = row => {
-    let verdict = msg('few');
-    if (!row.orders) verdict = msg('untested');
-    else if (row.followers === 0) verdict = msg('zero');
-    else if (row.reference != null) {
-      const ratio = Math.round(100*(row.cost/row.reference-1));
-      verdict = msg(ratio < 0 ? 'cheaper' : ratio > 0 ? 'dearer' : 'similar', {pct:Math.abs(ratio),base:yuan(row.reference),n:row.n});
-      if (row.n === 2) verdict += ' · '+esc(t('coach.ref'));
-    }
-    const d = row.choice;
-    const reason = d.renewal && d.goal === 'follow' && Number.isFinite(d.target)
-      ? msg('renewal',{cost:yuan(d.renewal.forecast),target:yuan(d.target)})
-      : d.amount > 0 ? esc(t('coach.reason.'+d.reason)) : '';
-    return `<li class="pc-cost-row"><div>${link(row.post)}<small>${esc(t('nf.'+noteFormat(row.post)))} · ${esc(row.post.date)}</small></div>
-      <div><span class="pc-mobile-label">${msg('unit')}</span><b>${row.cost == null ? '—' : esc(yuan(row.cost))}</b><small>${row.orders ? msg('cashCount',{cash:yuan(row.spend),n:row.followers,orders:row.orders}) : msg('untested')}</small></div>
-      <div><span class="pc-mobile-label">${msg('vsOthers')}</span>${verdict}</div><div><span class="pc-mobile-label">${esc(t('coach.action'))}</span><b>${actionLabel(d)}</b>${reason ? '<small>'+reason+'</small>' : ''}</div></li>`;
-  };
-  const first = Math.max(5,n);
-  return `<section class="card mb-3" id="follower-costs"><h2 class="font-bold">${msg('costTitle')}</h2>
-    <p class="mt-1 text-[14px]">${msg(n?'candidates':'noCandidates',{n})}</p>
-    ${rows.length ? `<div class="pc-cost-row pc-cost-head" aria-hidden="true"><span>${msg('post')}</span><span>${msg('unit')}</span><span>${msg('vsOthers')}</span><span>${esc(t('coach.action'))}</span></div><ul>${rows.slice(0,first).map(show).join('')}</ul>` : ''}
-    ${rows.length > first ? `<details><summary class="link-btn cursor-pointer">${msg('more',{n:rows.length-first})}</summary><ul>${rows.slice(first).map(show).join('')}</ul></details>` : ''}
-    <p class="mt-2 text-[12px] text-muted">${msg('costNote')}</p></section>`;
+  const recommended = rows.filter(r => r.recommended);
+  const recent = posts.find(p => p.date && choices.get(p.id).goal === 'follow' && choices.get(p.id).action !== 'closed');
+  const decisions = recommended.length ? recommended : recent ? [{post:recent,choice:choices.get(recent.id)}] : [];
+  const plots = formats.map(f => costPlot(rows,f)).join('');
+  const examples = formats.map(f => {
+    const best = organicExample(posts.filter(p => noteFormat(p) === f));
+    if (!best) return '';
+    const {post,tied,total} = best;
+    return `<p class="mt-2">${link(post)}<br>${msg('organicBest',{format:t('nf.'+f),n:total,views:count(post.d1.views),fans:count(post.d1.newFollowers)})}${tied>1?' · '+msg('tied',{n:tied}):''}</p>`;
+  }).join('');
+  return `<section class="card mb-3" id="follower-costs">
+    <div class="grid gap-4 lg:grid-cols-2">
+      <div class="min-w-0 text-[14px]"><h2 class="font-bold">${msg('costTitle')}</h2>
+        <p class="mt-2 font-semibold">${recommended.length ? msg('candidates',{n:recommended.length}) : msg('noSpend')}</p>
+        ${decisions.map(r => `<p class="mt-2">${link(r.post)} · <b>${actionLabel(r.choice)}</b><br>${costReason(r.choice)}</p>`).join('')}
+        ${examples ? `<div class="mt-4 border-t border-line pt-3"><h3 class="font-bold">${msg('organicTitle')}</h3>${examples}<p class="mt-1 text-[13px] text-muted">${msg('organicTry')}</p></div>` : ''}</div>
+      ${plots ? `<div class="min-w-0"><h3 class="font-bold">${msg('pastCost')}</h3>${plots}</div>` : ''}
+    </div>
+    ${rows.length ? `<details class="mt-4 border-t border-line pt-2"><summary class="link-btn cursor-pointer">${msg('costDetails',{n:rows.length})}</summary>
+      <table class="pc-cost-table"><thead><tr class="pc-cost-row pc-cost-head"><th scope="col">${msg('post')}</th><th scope="col">${msg('unit')}</th><th scope="col">${msg('vsOthers')}</th><th scope="col">${esc(t('coach.action'))}</th></tr></thead><tbody>${rows.map(costRow).join('')}</tbody></table>
+      <p class="mt-2 text-[12px] text-muted">${msg('costNote')}</p></details>` : ''}</section>`;
 }
 
 function growthCard(post, posts, metric) {
@@ -88,7 +120,7 @@ export function comparisonSection(posts, choices) {
   const formats = [...new Set(list.map(noteFormat))];
   const formatsControl = formats.length > 1 ? select('data-cover-format',formats.map(f=>'<option value="'+f+'">'+esc(t('nf.'+f))+'</option>').join(''),msg('format')) : '';
   const covers = (format,field) => coverCard(list.filter(p=>noteFormat(p)===format),field);
-  const html = costCard(list,choices)+`<div class="mb-3 grid min-w-0 gap-3 lg:grid-cols-2" id="post-comparison">
+  const html = costCard(list,choices,formats)+`<div class="mb-3 grid min-w-0 gap-3 lg:grid-cols-2" id="post-comparison">
     <section class="card min-w-0"><h2 class="font-bold">${msg('growthTitle')}</h2>
     <div class="mt-2 grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto]">${select('data-growth-post',options,msg('post'))}${select('data-growth-metric',metricOpts,msg('metric'))}</div>
     <div data-growth-result>${growthCard(first,list,'views')}</div></section>
