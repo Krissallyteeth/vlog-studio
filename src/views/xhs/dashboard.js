@@ -53,6 +53,23 @@ const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 const DASH_TABS = ['ops', 'advice', 'exp', 'posts', 'learn'];
 const TAB_KEY = 'xhs-dash-tab';
 
+function followerRanking(points, expanded) {
+  const ranked = points.filter(p => Number.isFinite(p.y)).sort((a, b) => b.y - a.y);
+  let rank = 0;
+  const rows = ranked.map((p, i) => {
+    if (i === 0 || p.y !== ranked[i - 1].y) rank = i + 1;
+    const paid = p.admixed ? `<small class="ml-1 text-muted">${esc(t('dash.rankPaid'))}</small>` : '';
+    return `<li class="flex items-baseline gap-2 border-b border-line py-1.5 text-[13px]"><span class="w-6 shrink-0 text-muted tabular-nums">${rank}</span>
+      <span class="min-w-0 flex-1 break-words"><a class="link-btn" href="#/c/${encodeURIComponent(p.id)}">${esc(p.title || p.date || t('xg.untitled'))}</a>${paid}</span>
+      <b class="shrink-0 tabular-nums">${esc(t('dash.rankFans', { n:fmt('newFollowers',p.y) }))}</b></li>`;
+  });
+  const more = rows.slice(3);
+  return `<p class="text-[13px] font-semibold">${esc(t('dash.fanRanking'))}</p>
+    <p class="text-[12px] text-muted">${esc(t('dash.rankCoverage', { n:ranked.length, total:points.length }))}</p>
+    <ul>${rows.slice(0,3).join('')}</ul>
+    ${more.length ? `<details class="mt-2"${expanded ? ' open' : ''}><summary class="cursor-pointer link-btn text-[12px]">${esc(t('dash.rankMore',{n:more.length}))}</summary><ul>${more.join('')}</ul></details>` : ''}`;
+}
+
 export async function renderDashboard({ isCurrent, keepY }) {
   const [all, income, baseline, settings, learning, projects, trials] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials()]);
   // Three views (switch shown once a 图文 exists): 영상 = the video track (every analysis built on
@@ -263,19 +280,19 @@ export async function renderDashboard({ isCurrent, keepY }) {
           : `<div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2" id="dash-summary">${view === 'image' ? bestCard() : ''}${formatCompareHtml(all)}${view === 'all' ? recentCard() : ''}</div>`
       }
 
-      <!-- ② Charts across the whole width. -->
-      <section class="card mt-4">
-        <h2 class="font-bold">${esc(t('dash.postFansTitle'))}</h2>
-        <div class="mt-2 flex flex-wrap items-center gap-2"><div class="segmented segmented-2 !w-auto" role="group" aria-label="${esc(t('dash.stagePick'))}">${['d1','d2'].map(w => `<button type="button" class="seg px-3" data-chart-stage="${w}">${esc(t('dash.cut.'+w))}</button>`).join('')}</div></div>
-        <div class="mt-3 grid gap-3 md:grid-cols-2">
-          <div class="min-w-0"><label class="block text-[13px] font-semibold" for="fan-post">${esc(t('pc.post'))}</label>
-            <select id="fan-post" class="input mt-1 w-full">${[...list].reverse().map(p=>`<option value="${esc(p.id)}">${esc(p.title || p.date || t('xg.untitled'))}</option>`).join('')}</select>
-            <div id="fan-reading" class="mt-3" aria-live="polite"></div></div>
-          <div class="min-w-0"><h3 class="text-[13px] font-semibold" id="fan-chart-title"></h3><div data-chart="newFollowers"></div></div>
+      <section class="mt-4" aria-labelledby="chart-period">
+        <div class="flex flex-wrap items-center justify-between gap-2"><h2 id="chart-period" class="font-semibold"></h2>
+          <div class="segmented segmented-2 !w-auto" role="group" aria-label="${esc(t('dash.stagePick'))}">${['d1','d2'].map(w => `<button type="button" class="seg px-3" data-chart-stage="${w}">${esc(t('dash.cut.'+w))}</button>`).join('')}</div></div>
+        <div class="mt-2">${chartLegend({baseline:chartKeys.length > 0})}</div>
+        <div class="mt-2 grid min-w-0 grid-cols-1 content-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          ${chartKeys.map(chartCard).join('')}
+          <section class="card col-span-full min-w-0"><h3 id="fan-chart-title" class="text-[14px] font-semibold"></h3>
+            <div class="mt-2 grid items-start gap-4 md:grid-cols-2">
+              <div class="min-w-0" data-chart="newFollowers"></div>
+              <div class="min-w-0" data-fan-ranking aria-live="polite"></div>
+            </div></section>
         </div>
-        ${chartLegend({baseline:chartKeys.length > 0})}
       </section>
-      ${chartKeys.length ? `<h2 id="chart-period" class="mt-4 font-semibold"></h2><div class="mt-2 grid min-w-0 grid-cols-1 content-start gap-3 md:grid-cols-2 xl:grid-cols-3">${chartKeys.map(chartCard).join('')}</div>` : ''}
       ${withFans.length ? `<details class="card mt-3"><summary class="cursor-pointer text-[14px] font-semibold">${esc(t('dash.fans'))} · ${esc(t('dash.fanLast',{n:fmt('views',withFans.at(-1).followers),date:withFans.at(-1).date}))}</summary>
         <div class="mt-2" data-chart="followers"></div></details>` : ''}
 
@@ -322,29 +339,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   if (!empty) {
     const account = $('[data-chart="followers"]',root);
     if (account) metricChart(account, { points:list.map(p => ({y:p.followers,label:`#${p.no ?? ''}`,title:p.title,date:p.date})), format:v=>fmt('views',v),title:t('dash.fans') });
-    const picker = $('#fan-post',root);
     const maxFans = Math.max(0,...list.flatMap(p=>[p.d1?.newFollowers,p.d2?.newFollowers]).filter(Number.isFinite));
-    let chartStage = 'd1';
-    const drawFans = () => {
-      const selected = list.findIndex(p=>p.id===picker.value);
-      const post = list[selected];
-      const day = chartStage === 'd1' ? 'D+1' : 'D+2';
-      const total = post[chartStage]?.newFollowers;
-      const first = post.d1?.newFollowers;
-      const title = t('dash.newFans',{day});
-      const points = list.map(p => {
-        const ad = adInWindow(p,chartStage);
-        return { y:p[chartStage]?.newFollowers,y2:ad.naturalFollowers,admixed:ad.any || p.validity==='광고혼입',label:`#${p.no ?? ''}`,title:p.title,date:p.date };
-      });
-      const change = chartStage === 'd2' && Number.isFinite(total) && Number.isFinite(first)
-        ? t('dash.fanChange',{first:fmt('views',first),delta:(total-first>0?'+':'')+fmt('views',total-first)}) : '';
-      $('#fan-chart-title',root).textContent = title;
-      $('#fan-reading',root).innerHTML = `<p class="font-semibold">${esc(t(Number.isFinite(total)?'dash.fanCount':'dash.fanMissing',{day,n:fmt('views',total)}))}</p>
-        ${change ? '<p class="mt-1 text-[14px]">'+esc(change)+'</p>' : ''}${points[selected].admixed && Number.isFinite(total) ? '<p class="mt-1 text-[12px] text-muted">'+esc(t('dash.fanPaid'))+'</p>' : ''}`;
-      metricChart($('[data-chart="newFollowers"]',root),{points,selected,countMax:maxFans,format:v=>fmt('views',v),title,
-        onSelect:i=>{picker.value=list[i].id;drawFans();}});
-    };
-    picker.addEventListener('change',drawFans);
     // D+1 or D+2 (remembered). A point is "with ads" when an ad ran before that stage's data cut;
     // For count metrics a square marks the estimated organic portion, when available.
     const drawCharts = (which) => {
@@ -352,9 +347,8 @@ export async function renderDashboard({ isCurrent, keepY }) {
         b.classList.toggle('is-active', b.dataset.chartStage === which);
         b.setAttribute('aria-pressed', String(b.dataset.chartStage === which));
       });
-      chartStage = which;
-      drawFans();
-      if (chartKeys.length) $('#chart-period',root).textContent = t('dash.chartPeriod',{day:which === 'd1' ? 'D+1' : 'D+2'});
+      const day = which === 'd1' ? 'D+1' : 'D+2';
+      $('#chart-period',root).textContent = t('dash.chartPeriod',{day});
       const win = new Map(list.map((p) => [p.id, adInWindow(p, which)]));
       const withAd = (p) => win.get(p.id).any || p.validity === '광고혼입';
       const natural = { views: 'naturalViews', newFollowers: 'naturalFollowers' };
@@ -362,8 +356,21 @@ export async function renderDashboard({ isCurrent, keepY }) {
         list.map((p) => {
           const w = win.get(p.id);
           const ad = withAd(p);
-          return { y: stage(p, which)[key], y2: ad && natural[key] ? w[natural[key]] : null, admixed: ad, label: `#${p.no ?? ''}`, title: p.title, date: p.date, note: adNote(p) };
+          const y = stage(p, which)[key];
+          let note = adNote(p);
+          if (key === 'newFollowers') {
+            const first = p.d1?.newFollowers;
+            note = which === 'd2' && Number.isFinite(y) && Number.isFinite(first)
+              ? t('dash.fanChange',{first:fmt(key,first),delta:(y>first?'+':'')+fmt(key,y-first)}) : '';
+          }
+          return { id:p.id, y, y2: ad && natural[key] ? w[natural[key]] : null, admixed: ad, label: `#${p.no ?? ''}`, title: p.title, date: p.date, note };
         });
+      const fans = points('newFollowers');
+      const title = t('dash.newFans',{day});
+      $('#fan-chart-title',root).textContent = title;
+      metricChart($('[data-chart="newFollowers"]',root), { points:fans, countMax:maxFans, format:v=>fmt('newFollowers',v), title });
+      const ranking = $('[data-fan-ranking]',root);
+      ranking.innerHTML = followerRanking(fans, ranking.querySelector('details')?.open);
       // D+2 has no fixed baseline: its reference is the median of the posts without ads by then.
       // A 图文 never has the video baseline: the median of my valid 图文 without ads (from two).
       const imgRef = view === 'image' ? imageOverview(all, which).medians : null;
@@ -373,6 +380,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
         metricChart($(`[data-chart="${k}"]`, root), { points: points(k), baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
       }
     };
+    let chartStage = 'd1';
     try {
       chartStage = localStorage.getItem('xhs-chart-stage') === 'd2' ? 'd2' : 'd1';
     } catch {
