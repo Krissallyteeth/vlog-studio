@@ -95,7 +95,7 @@ export async function renderContents({ isCurrent, previous, keepY }) {
 }
 
 // ── 게시물 상세: 기획 → 배포 → 통계 → 광고 → 분석 ─────────
-export async function renderPost([id], { isCurrent, keepY, previous }) {
+export async function renderPost([id, section], { isCurrent, keepY, previous }) {
   const [post, posts, baseline, settings, projects, income] = await Promise.all([getPost(id), listPosts(), activeBaseline(), getSettings(), listProjects(), listIncome()]);
   if (!isCurrent()) return null;
   if (!post) {
@@ -332,7 +332,7 @@ export async function renderPost([id], { isCurrent, keepY, previous }) {
     const fmtPick = e.target.closest('[data-post-pick]');
     if (fmtPick) {
       const next = pickFormat(post, fmtPick.dataset.postPick, fmtPick.dataset.v);
-      return save({ videoOrient: next.videoOrient, coverOrient: next.coverOrient, coverGrid: next.coverGrid });
+      return save({ videoOrient: next.videoOrient, coverOrient: next.coverOrient, coverRatio: next.coverRatio, coverGrid: next.coverGrid });
     }
     if (e.target.closest('#p-ad-pending')) {
       // An ad ran before the D+2 cut, results to come (e.g. D+2 already uploaded before asking).
@@ -370,6 +370,12 @@ export async function renderPost([id], { isCurrent, keepY, previous }) {
   });
   const off = onXhsChange(() => navigate(`/c/${encodeURIComponent(id)}`, { replace: true }));
   settleScroll({ keepY });
+  if (section === 'checkpoints') {
+    const panel = root.querySelector('#post-checkpoints');
+    panel.open = true;
+    panel.querySelector('[data-point-editor]').open = true;
+    requestAnimationFrame(() => panel.scrollIntoView({block:'start'}));
+  }
   if (previous?.savedAdPost === id) root.querySelector('#ad-round-review')?.scrollIntoView({ block: 'center' });
   return { kind: 'xhs-post', destroy: off, takeAdFiles };
 }

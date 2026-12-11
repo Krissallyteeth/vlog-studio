@@ -1,0 +1,109 @@
+import { t } from '../../i18n/index.js';
+import { esc } from '../../ui/dom.js';
+import { growthReport } from '../../xhs/growth.js';
+import { pointsTrend } from '../../xhs/checkpoints.js';
+import { fmt, yuan, signedPct } from '../../xhs/format.js';
+import { noteFormat } from '../../xhs/note-format.js';
+import { stageFromDates } from '../../xhs/store.js';
+import { ordered } from '../../xhs/stats.js';
+import { followerCosts, coverResults } from '../../xhs/post-comparison.js';
+import { actionLabel } from './decisions.js';
+
+const msg = (key, vars) => esc(t('pc.' + key, vars));
+const title = p => p.title || t('xg.untitled');
+const link = p => '<a class="link-btn break-words" href="#/c/'+encodeURIComponent(p.id)+'">'+esc(title(p))+'</a>';
+const count = v => fmt('views',v);
+const signed = v => (v > 0 ? '+' : '') + count(v);
+const shape = v => ['portrait','landscape'].includes(v) ? t('fmt.o.'+v) : v;
+
+function bar(label, value, max, display) {
+  return `<div class="pc-bar"><div><span>${label}</span><b>${display}</b></div><div aria-hidden="true"><i style="width:${max > 0 ? Math.min(100,100*value/max) : 0}%"></i></div></div>`;
+}
+
+function costCard(posts, choices) {
+  const rows = followerCosts(posts,choices);
+  const n = rows.filter(r=>r.recommended).length;
+  const show = row => {
+    let verdict = msg('few');
+    if (!row.orders) verdict = msg('untested');
+    else if (row.followers === 0) verdict = msg('zero');
+    else if (row.reference != null) {
+      const ratio = Math.round(100*(row.cost/row.reference-1));
+      verdict = msg(ratio < 0 ? 'cheaper' : ratio > 0 ? 'dearer' : 'similar', {pct:Math.abs(ratio),base:yuan(row.reference),n:row.n});
+      if (row.n === 2) verdict += ' · '+esc(t('coach.ref'));
+    }
+    const d = row.choice;
+    const reason = d.renewal && d.goal === 'follow' && Number.isFinite(d.target)
+      ? msg('renewal',{cost:yuan(d.renewal.forecast),target:yuan(d.target)})
+      : d.amount > 0 ? esc(t('coach.reason.'+d.reason)) : '';
+    return `<li class="pc-cost-row"><div>${link(row.post)}<small>${esc(t('nf.'+noteFormat(row.post)))} · ${esc(row.post.date)}</small></div>
+      <div><span class="pc-mobile-label">${msg('unit')}</span><b>${row.cost == null ? '—' : esc(yuan(row.cost))}</b><small>${row.orders ? msg('cashCount',{cash:yuan(row.spend),n:row.followers,orders:row.orders}) : msg('untested')}</small></div>
+      <div><span class="pc-mobile-label">${msg('vsOthers')}</span>${verdict}</div><div><span class="pc-mobile-label">${esc(t('coach.action'))}</span><b>${actionLabel(d)}</b>${reason ? '<small>'+reason+'</small>' : ''}</div></li>`;
+  };
+  const first = Math.max(5,n);
+  return `<section class="card mb-3" id="follower-costs"><h2 class="font-bold">${msg('costTitle')}</h2>
+    <p class="mt-1 text-[14px]">${msg(n?'candidates':'noCandidates',{n})}</p>
+    ${rows.length ? `<div class="pc-cost-row pc-cost-head" aria-hidden="true"><span>${msg('post')}</span><span>${msg('unit')}</span><span>${msg('vsOthers')}</span><span>${esc(t('coach.action'))}</span></div><ul>${rows.slice(0,first).map(show).join('')}</ul>` : ''}
+    ${rows.length > first ? `<details><summary class="link-btn cursor-pointer">${msg('more',{n:rows.length-first})}</summary><ul>${rows.slice(first).map(show).join('')}</ul></details>` : ''}
+    <p class="mt-2 text-[12px] text-muted">${msg('costNote')}</p></section>`;
+}
+
+function growthCard(post, posts, metric) {
+  const report = growthReport(post,posts);
+  const points = ['d1','d2'].map((s,i)=>({ label:'D+'+(i+1), value:post[s]?.[metric] }));
+  const later = (post.checkpoints ?? []).filter(r=>Number.isFinite(r.values[metric])).slice(-4);
+  for (const r of later) points.push({ label:esc(stageFromDates(post.date,r.at))+' · '+esc(r.at.slice(5).replace('T',' '))+' · '+esc(t('br.'+r.kind)), value:r.values[metric] });
+  const max = Math.max(0,...points.map(p=>p.value ?? 0));
+  const k = metric === 'views' ? 'growth' : 'newFollowers';
+  const number = k === 'growth' ? signedPct : signed;
+  const stat = report.ref.stats[k];
+  const own = report.delta[k];
+  const change = ['cutoff','live'].map(kind=>({kind,trend:pointsTrend(post,kind)}))
+    .filter(({trend})=>Number.isFinite(trend?.delta[metric])).sort((a,b)=>b.trend.to.localeCompare(a.trend.to))[0];
+  const latest = change ? '<p class="mt-2 text-[13px]">'+msg('latest',{from:change.trend.from.slice(5).replace('T',' '),to:change.trend.to.slice(5).replace('T',' '),value:signed(change.trend.delta[metric])})+' · '+esc(t('br.'+change.kind))+' · '+esc(t(change.trend.clean?'br.noAd':'br.uncertain'))+'</p>' : '';
+  return `<div class="mt-2">${points.map(p=>Number.isFinite(p.value) ? bar(p.label,p.value,max,count(p.value)) : '<p class="text-[12px] text-muted">'+p.label+' · '+msg('missing')+'</p>').join('')}</div>
+    ${Number.isFinite(own) ? `<p class="mt-3 text-[13px]"><b>${msg('increase',{value:number(own)})}</b> · ${esc(t('coach.'+report.group))}</p>
+    <p class="text-[13px] text-muted">${stat.median == null ? msg('fewPeers') : msg('peerGrowth',{value:number(stat.median),n:stat.n})+(stat.n===2?' · '+esc(t('coach.ref')):'')}</p>` : ''}
+    ${report.group === 'organic' ? '' : '<p class="mt-1 text-[12px] text-muted">'+msg('mixed')+'</p>'}${latest}`;
+}
+
+function coverCard(posts, field) {
+  const {groups,examples} = coverResults(posts,field);
+  const ready = groups.filter(g=>g.n>=2);
+  const best = ready[0];
+  const suggested = ready.length >= 2 && best.ctr > ready[1].ctr * 1.1;
+  return `${groups.map(g=>bar(esc(shape(g.value))+' · '+msg('postCount',{n:g.n}),g.ctr,Math.max(...groups.map(s=>s.ctr)),fmt('ctr',g.ctr))).join('')}
+    <p class="mt-2 text-[13px]">${suggested ? msg('tryCover',{shape:shape(best.value)})+(Math.min(best.n,ready[1].n)===2?' · '+esc(t('coach.ref')):'') : msg(ready.length<2?'fewCovers':'similarCovers')}</p>
+    ${examples.length ? '<p class="mt-3 text-[12px] text-muted">'+msg('examples')+'</p><ul class="text-[13px]">'+examples.map(p=>'<li class="mt-1">'+link(p)+' · '+fmt('ctr',p.d1.ctr)+(p.coverRatio?' · '+esc(p.coverRatio):'')+'</li>').join('')+'</ul>' : ''}`;
+}
+
+export function comparisonSection(posts, choices) {
+  const list = ordered(posts).reverse();
+  if (!list.length) return {html:'',bind(){}};
+  const first = list.find(p=>p.date) ?? list[0];
+  const options = list.map(p=>`<option value="${esc(p.id)}" ${p===first?'selected':''}>${esc(title(p))}</option>`).join('');
+  const select = (attr, opts, label) => '<select class="input mt-1" '+attr+' aria-label="'+label+'">'+opts+'</select>';
+  const metricOpts = ['views','newFollowers'].map(k=>'<option value="'+k+'">'+esc(t('m.'+k))+'</option>').join('');
+  const coverOpts = ['coverOrient','coverRatio'].map(k=>'<option value="'+k+'">'+esc(t(k==='coverOrient'?'pc.orientation':'fmt.coverRatio'))+'</option>').join('');
+  const formats = [...new Set(list.map(noteFormat))];
+  const formatsControl = formats.length > 1 ? select('data-cover-format',formats.map(f=>'<option value="'+f+'">'+esc(t('nf.'+f))+'</option>').join(''),msg('format')) : '';
+  const covers = (format,field) => coverCard(list.filter(p=>noteFormat(p)===format),field);
+  const html = costCard(list,choices)+`<div class="mb-3 grid min-w-0 gap-3 lg:grid-cols-2" id="post-comparison">
+    <section class="card min-w-0"><h2 class="font-bold">${msg('growthTitle')}</h2>
+    <div class="mt-2 grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto]">${select('data-growth-post',options,msg('post'))}${select('data-growth-metric',metricOpts,msg('metric'))}</div>
+    <div data-growth-result>${growthCard(first,list,'views')}</div></section>
+    <section class="card min-w-0"><h2 class="font-bold">${msg('coverTitle')}</h2><p class="mt-1 text-[12px] text-muted">${msg('coverNote')}</p>
+    <div class="mt-1 flex gap-2">${formatsControl}${select('data-cover-field',coverOpts,msg('coverType'))}</div><div data-cover-result>${covers(formats[0],'coverOrient')}</div></section></div>`;
+  function bind(root) {
+    const panel = root.querySelector('#post-comparison');
+    panel.addEventListener('change', e=>{
+      if (e.target.matches('[data-growth-post],[data-growth-metric]')) {
+        const post = list.find(p=>p.id===panel.querySelector('[data-growth-post]').value);
+        panel.querySelector('[data-growth-result]').innerHTML = growthCard(post,list,panel.querySelector('[data-growth-metric]').value);
+      } else if (e.target.matches('[data-cover-format],[data-cover-field]')) {
+        panel.querySelector('[data-cover-result]').innerHTML = covers(panel.querySelector('[data-cover-format]')?.value ?? formats[0],panel.querySelector('[data-cover-field]').value);
+      }
+    });
+  }
+  return {html,bind};
+}

@@ -1,0 +1,52 @@
+import { noteFormat } from './note-format.js';
+import { median } from './stats.js';
+import { windowOf } from './growth.js';
+import { stageFromDates } from './store.js';
+
+export function followerCosts(posts, choices) {
+  const rows = [];
+  for (const post of posts) {
+    const choice = choices.get(post.id);
+    const orders = choice.performance.filter(o => o.goal === 'follow' && o.spend > 0 &&
+      (Number.isFinite(o.cost) || o.status === 'zeroResult') && o.result >= 0);
+    const recommended = choice.amount > 0 && choice.goal === 'follow';
+    if (!orders.length && !recommended) continue;
+    const spend = orders.reduce((sum,o) => sum + o.spend, 0);
+    const followers = orders.reduce((sum,o) => sum + o.result, 0);
+    rows.push({ post, choice, recommended, orders:orders.length, spend, followers,
+      cost:followers > 0 ? spend / followers : null });
+  }
+  for (const row of rows) {
+    const peers = rows.filter(other => other !== row && noteFormat(other.post) === noteFormat(row.post) && other.cost != null);
+    row.n = peers.length;
+    row.reference = peers.length >= 2 ? median(peers.map(p => p.cost)) : null;
+  }
+  return rows.sort((a,b) => Number(b.recommended) - Number(a.recommended) ||
+    (a.cost ?? Infinity) - (b.cost ?? Infinity) || b.post.date.localeCompare(a.post.date));
+}
+
+// Missing counts and observed zeros lead to different follow-up tasks.
+export function checkpointDue(post, today, candidate) {
+  if (!candidate && !post.checkpoints?.length) return null;
+  const stage = stageFromDates(post.date,today);
+  if (!['D+3','D+4'].includes(stage)) return null;
+  const rows = (post.checkpoints ?? []).filter(r => r.at.slice(0,10) === today);
+  const views = rows.some(r => Number.isFinite(r.values.views));
+  const fans = rows.some(r => Number.isFinite(r.values.newFollowers));
+  if (views && fans) return null;
+  return { stage, missing: !views && !fans ? 'both' : views ? 'fans' : 'views' };
+}
+
+export function coverResults(posts, field) {
+  const examples = posts.filter(p => p.validity === '유효' && Number.isFinite(p.d1?.ctr) &&
+    !['early','check'].includes(windowOf(p).group)).sort((a,b) => b.d1.ctr - a.d1.ctr);
+  const by = new Map();
+  for (const post of examples) {
+    const value = post[field] || (field === 'coverOrient' && post.coverRatio === '1:1' ? '1:1' : '');
+    if (!value) continue;
+    if (!by.has(value)) by.set(value, []);
+    by.get(value).push(post.d1.ctr);
+  }
+  const groups = [...by].map(([value, rates]) => ({ value, n:rates.length, ctr:median(rates) })).sort((a,b) => b.ctr-a.ctr);
+  return { groups, examples: examples.slice(0, 3) };
+}

@@ -68,7 +68,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   if (post() && (stageParam === 'd1' || stageParam === 'd2')) state.stage = stageParam;
   // The post fields otherwise picked on the post detail, the experiment choices and the
   // "특이사항" of each stage: all written with the numbers on save.
-  const INFO_KEYS = ['contentType', 'validity', 'shootRegion', 'projectId', 'subTypes', 'sponsored', 'experimentNote', 'videoOrient', 'coverOrient', 'coverGrid'];
+  const INFO_KEYS = ['contentType', 'validity', 'shootRegion', 'projectId', 'subTypes', 'sponsored', 'experimentNote', 'videoOrient', 'coverOrient', 'coverGrid', 'coverRatio'];
   const loadNotes = () => {
     const p = post() ?? normalizePost({ validity: '미확인' });
     state.exp = { ...(p.experiments ?? {}) };

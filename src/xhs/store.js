@@ -133,13 +133,15 @@ export function normalizeAdQuote(raw) {
 
 export const ORIENTS = ['portrait', 'landscape'];
 export const COVER_GRIDS = [1, 2, 3, 4];
+export const COVER_RATIOS = { '3:4':'portrait', '9:16':'portrait', '1:1':'', '4:3':'landscape', '16:9':'landscape' };
 /** { videoOrient, coverOrient, coverGrid }: a cover layout only for a portrait cover. */
 export function postFormat(raw = {}) {
   // A 图文 note has no video: no video orientation.
   const videoOrient = raw.format !== 'image' && ORIENTS.includes(raw.videoOrient) ? raw.videoOrient : '';
   const coverOrient = ORIENTS.includes(raw.coverOrient) ? raw.coverOrient : '';
   const grid = Number(raw.coverGrid);
-  return { videoOrient, coverOrient, coverGrid: coverOrient === 'portrait' && COVER_GRIDS.includes(grid) ? grid : null };
+  const coverRatio = Object.hasOwn(COVER_RATIOS, raw.coverRatio) && COVER_RATIOS[raw.coverRatio] === coverOrient ? raw.coverRatio : '';
+  return { videoOrient, coverOrient, coverRatio, coverGrid: coverOrient === 'portrait' && COVER_GRIDS.includes(grid) ? grid : null };
 }
 
 export function normalizePost(raw = {}, now = Date.now()) {

@@ -12,6 +12,8 @@ import { laterPost, nextTrial, trialFormat, trialResult } from '../../xhs/trials
 import { MIN_COMPARE, isImage, isValidRecord } from '../../xhs/note-format.js';
 import { writeTrial } from '../../xhs/db.js';
 import { notifyChanged } from '../../xhs/store.js';
+import { checkpointDue } from '../../xhs/post-comparison.js';
+import { breakout } from '../../xhs/breakout.js';
 
 
 const text = (key, vars) => esc(t(key, vars));
@@ -24,13 +26,13 @@ const value = (k, n) => k in RATES ? fmt('ctr', n) : fmt(k, n);
 const FOLLOW_UP_DAYS = 3;
 const lastAdDay = (post) => (post.ads ?? []).filter((a) => a.executed !== false).map((a) => a.start?.slice(0, 10) || (post.date ? addDays(post.date, stageDay(a.stage) ?? 1) : '')).filter(Boolean).sort().at(-1) ?? '';
 
-export function todayAds(posts, baseline, model, today, settings) {
-  const orders = orderFacts(posts);
+export function todayAds(posts, baseline, model, today, settings, choices) {
+  const orders = choices ? null : orderFacts(posts);
   const rows = [];
   for (const post of posts) {
     // After a follower ad: run another one (how much) or not — shown while the ad is recent.
     const last = lastAdDay(post);
-    const choice = decision(post, posts, baseline, { today, settings, model, orders });
+    const choice = choices?.get(post.id) ?? decision(post, posts, baseline, { today, settings, model, orders:orders ?? orderFacts(posts) });
     if (last && addDays(last, FOLLOW_UP_DAYS) >= today && !(post.ads ?? []).some((ad) => ad.pending && ad.executed !== false)) {
       rows.push({ post, choice, followUp: { verdict: choice.action, amount: choice.amount } });
       continue;
@@ -100,9 +102,13 @@ function trialHtml(trial, posts, projects, model) {
  * The dashboard's top cards, following its [전체 | 영상 | 图文] view: 图文 shows the 图文 ad decisions
  * and a suggestion for the next 图文 (from my earlier 图文); 영상 and 전체 keep the video track's.
  */
-export function dashboardTasks(posts, projects, trials, baseline, model, today, view = 'video', settings) {
+export function dashboardTasks(posts, projects, trials, baseline, model, today, view = 'video', settings, choices) {
   const format = view === 'image' ? 'image' : 'video';
-  const ads = todayAds(posts, baseline, model, today, settings).filter((r) => view === 'all' || isImage(r.post) === (format === 'image'));
+  const ads = todayAds(posts, baseline, model, today, settings, choices).filter((r) => view === 'all' || isImage(r.post) === (format === 'image'));
+  const late = posts.filter(p=>view === 'all' || isImage(p) === (format === 'image')).flatMap(p=>{
+    const due = checkpointDue(p,today,choices ? choices.get(p.id)?.breakout : breakout(p,posts));
+    return due ? ['<p><a class="link-btn text-[13px]" href="'+postUrl(p.id)+'/checkpoints">'+text('pc.due.'+due.missing,{stage:due.stage,title:p.title})+'</a></p>'] : [];
+  }).join('');
   const due = posts.filter((p) => (view === 'all' || isImage(p) === (format === 'image')) && p.date && p.date < today && addDays(p.date,7) >= today)
     .map((p) => ({ p, key: p.d1?.views == null ? 'd1' : p.d2?.views == null && addDays(p.date,2) <= today ? 'd2' : null }))
     .filter((r) => r.key).reverse();
@@ -124,7 +130,7 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
   const html = `<div class="grid gap-3 mb-4 md:grid-cols-2" id="today-tasks">
     <section class="card"><h2 class="text-[18px] font-bold">${text('today.ads')}</h2><p class="text-[12px] text-muted">${esc(today)}</p>
       ${ads.length ? `<ul class="mt-2 text-[14px]">${adRow(ads[0])}</ul>${ads.length > 1 ? `<details><summary class="link-btn">${text('today.moreAds', { n: ads.length - 1 })}</summary><ul class="text-[14px]">${ads.slice(1).map(adRow).join('')}</ul></details>` : ''}` : `<p class="mt-2">${text('today.noAds')}</p>`}
-      <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a>${reminder}</section>
+      <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a>${reminder}${late ? '<div class="mt-2 border-t border-line pt-2">'+late+'</div>' : ''}</section>
     <section class="card text-[14px]"><h2 class="mb-2 text-[18px] font-bold">${text(format === 'image' ? 'today.nextImage' : 'today.next')}</h2>
       ${featured ? card(featured) : `<p>${text(emptyKey)}</p><a class="link-btn" href="#/ocr">${text('nav.ocr')}</a>`}
       ${latestResult ? `<p class="mt-3 border-t border-line pt-2"><b>${text('today.last')}</b> · <a class="link-btn" href="${postUrl(latestResult.targetId)}">${esc(byId.get(latestResult.targetId)?.title)}</a><br>${text(format === 'image' ? 'today.resultImage' : 'today.result', { m: metricName(latestResult.metric), before: value(latestResult.metric, latestResult.before), after: value(latestResult.metric, outcome(latestResult).value) })}</p>` : ''}

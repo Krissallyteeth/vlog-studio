@@ -4,6 +4,7 @@ import { fmt } from '../../xhs/format.js';
 import { coverItems, noteAdvice, noteMemory } from '../../xhs/stage-notes.js';
 import { emph } from './insight-text.js';
 import { expsFor } from '../../xhs/note-format.js';
+import { COVER_RATIOS } from '../../xhs/store.js';
 
 /*
  * The "cover + 특이사항" block of the screenshot screen and the suggestions read from it
@@ -78,6 +79,7 @@ export function formatPickHtml(info, attr = 'info-pick', { image = false } = {})
     <div class="mt-1 flex flex-col gap-1.5">
       ${image ? '' : group('videoOrient', ['portrait', 'landscape'], (v) => t(`fmt.o.${v}`))}
       ${group('coverOrient', ['portrait', 'landscape'], (v) => t(`fmt.o.${v}`))}
+      ${group('coverRatio', Object.keys(COVER_RATIOS), (v) => v)}
       ${info.coverOrient === 'portrait' ? group('coverGrid', [1, 2, 3, 4], (v) => t(`fmt.g.${v}`)) : ''}
     </div></div>`;
 }
@@ -86,7 +88,9 @@ export function formatPickHtml(info, attr = 'info-pick', { image = false } = {})
 export function pickFormat(info, field, value) {
   const v = field === 'coverGrid' ? Number(value) : value;
   const next = { ...info, [field]: String(info[field] ?? '') === String(v) ? (field === 'coverGrid' ? null : '') : v };
-  if (field === 'coverOrient' && next.coverOrient !== 'portrait') next.coverGrid = null;
+  if (field === 'coverRatio' && next.coverRatio) next.coverOrient = COVER_RATIOS[next.coverRatio];
+  if (field === 'coverOrient' && next.coverOrient !== COVER_RATIOS[next.coverRatio]) next.coverRatio = '';
+  if ((field === 'coverOrient' || field === 'coverRatio') && next.coverOrient !== 'portrait') next.coverGrid = null;
   return next;
 }
 

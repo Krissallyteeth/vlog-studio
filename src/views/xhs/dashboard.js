@@ -3,7 +3,8 @@ import { learningBrief, trackingHtml } from './outcomes.js';
 import { weeklyHtml } from './review.js';
 import { listProjects } from '../../data/repo.js';
 import { listTrials } from '../../xhs/db.js';
-import { chinaDay } from '../../xhs/decisions.js';
+import { chinaDay, decision, orderFacts } from '../../xhs/decisions.js';
+import { comparisonSection } from './post-comparison.js';
 import { budgetHtml, bindBudget, groupHtml, actionLabel } from './decisions.js';
 import { dashboardTasks } from './today.js';
 import { t } from '../../i18n/index.js';
@@ -158,7 +159,16 @@ export async function renderDashboard({ isCurrent, keepY }) {
   };
   const kpi = (label, value, sub = '', cls = '') => `<div class="kpi ${cls}"><p class="kpi-label">${esc(label)}</p><p class="kpi-value">${esc(value)}</p>${sub ? `<p class="text-[11px] opacity-75">${esc(sub)}</p>` : ''}</div>`;
   const empty = !all.length;
-  const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, chinaDay(), view, settings.adPolicy);
+  const today = chinaDay();
+  const orders = orderFacts(all);
+  const choices = new Map(all.map(post => [post.id, decision(post, all, baseline, { today, model, settings:settings.adPolicy, orders })]));
+  const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, today, view, settings.adPolicy, choices);
+  const comparison = comparisonSection(shown, choices);
+  const grouped = (view === 'all' ? [posts,imgs] : [shown]).map(group => {
+    if (group.filter(p=>Number.isFinite(p.d2?.views)).length < 2) return '';
+    const table = groupHtml(group);
+    return table && (view === 'all' ? '<h3 class="font-semibold">'+esc(t(isImage(group[0]) ? 'nf.image':'nf.video'))+'</h3>' : '') + table;
+  }).join('');
   const pct = (v) => (v == null ? '–' : `${(v * 100).toFixed(2)}%`);
   const trendCls = (v) => (v == null ? '' : v > 0.2 ? 'cf-good' : v < -0.2 ? 'cf-bad' : 'cf-mid');
   const followersKpi = kpi(t('dash.k.followers'), counts.length ? `+${followersD1}` : '–', [t('today.recorded', { n: counts.length, total: shown.length }), fanGrowth == null ? '' : t('dash.k.followersSub', { n: fanGrowth >= 0 ? `+${fanGrowth}` : fanGrowth })].filter(Boolean).join(' · '));
@@ -233,7 +243,8 @@ export async function renderDashboard({ isCurrent, keepY }) {
       ? `<div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
       : `
       ${picker ? `<div class="mb-3 flex flex-wrap items-center gap-2" id="format-view">${picker}<p class="text-[12px] text-muted">${esc(t(`nf.viewNote.${view}`))}</p></div>` : ''}
-      ${view === 'all' ? [posts, imgs].map((group,i) => group.some((p) => p.d2?.views != null) ? `<h3 class="font-semibold">${esc(t(i ? 'nf.image' : 'nf.video'))}</h3>${groupHtml(group)}` : '').join('') : groupHtml(shown)}
+      ${comparison.html}
+      ${grouped ? '<details class="mb-3"><summary class="link-btn cursor-pointer">'+esc(t('pc.old'))+'</summary>'+grouped+'</details>' : ''}
       ${view === 'video' ? learningBrief(posts) : ''}
       <div class="kpi-grid">
         ${kpis[view]().join('')}
@@ -297,6 +308,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   });
 
   tasks.bind(root);
+  comparison.bind(root);
   bindBudget(root);
   if (!empty) {
     // D+1 or D+2 (remembered). A point is "with ads" when an ad ran before that stage's data cut;
