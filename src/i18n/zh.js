@@ -1043,7 +1043,7 @@ export default {
 
   "chart.noData": "暂无数据",
   "chart.vsBase": "对比基准",
-  "chart.natural": "自然流量",
+  "chart.natural": "统计前无投放记录",
   "chart.adMixed": "含推广（空心点）",
   "chart.baseline": "固定中位数",
 
@@ -1066,8 +1066,17 @@ export default {
   "dash.k.cash": "现金赞助收益",
   "dash.k.cashSub": "实物价值 {v} 另计",
   "dash.lowerBetter": "越低越好",
-  "dash.fans": "发布时粉丝数",
-  "dash.newFans": "D+1 新增粉丝",
+  "dash.fans": "账号粉丝数记录",
+  "dash.newFans": "截至 {day} 各篇笔记累计涨粉",
+  "dash.postFansTitle": "这篇笔记带来了多少粉丝？",
+  "dash.cut.d1": "D+1 · 截至发布当天",
+  "dash.cut.d2": "D+2 · 截至次日",
+  "dash.fanLast": "最近记录 {n} 人（{date}）",
+  "dash.fanCount": "截至 {day}，这篇笔记带来了 {n} 个粉丝。",
+  "dash.fanChange": "发布当天 {first} 人 · 次日变化 {delta} 人",
+  "dash.fanMissing": "尚未记录这篇笔记在 {day} 的涨粉数。",
+  "dash.fanPaid": "这段统计时间内有广告投放。",
+  "dash.chartPeriod": "截至 {day} 的各篇笔记表现",
   "dash.recent5": "最近 5 篇笔记",
   "dash.all": "完整表格",
   "dash.clickRow": "点击一行可跳到 Excel 式表格中的该笔记。",
@@ -1736,8 +1745,6 @@ export default {
   "chart.split": "自然 {natural} · 推广 {ad}（估算）",
 
   "dash.stagePick": "图表时点",
-  "dash.stageNote1": "D+1：截至发布当天午夜（约4~5小时）。当天有推广则为空心点。",
-  "dash.stageNote2": "D+2：截至次日午夜。之前有推广则为空心点；观看与涨粉另以虚线显示扣除推广后的自然估算。",
   "dash.d2Median": "无推广中位数",
   "dash.conclusion": "结论",
 

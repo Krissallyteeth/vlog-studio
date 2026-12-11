@@ -1043,7 +1043,7 @@ export default {
 
   "chart.noData": "No data yet",
   "chart.vsBase": "vs base",
-  "chart.natural": "Natural",
+  "chart.natural": "No ad recorded before cutoff",
   "chart.adMixed": "With ads (hollow)",
   "chart.baseline": "Fixed median",
 
@@ -1066,8 +1066,17 @@ export default {
   "dash.k.cash": "Cash sponsorship income",
   "dash.k.cashSub": "in-kind {v} separate",
   "dash.lowerBetter": "lower is better",
-  "dash.fans": "followers at posting",
-  "dash.newFans": "D+1 new followers",
+  "dash.fans": "Account follower history",
+  "dash.newFans": "Followers gained per post through {day}",
+  "dash.postFansTitle": "How many followers did this post bring in?",
+  "dash.cut.d1": "D+1 · Publication day",
+  "dash.cut.d2": "D+2 · Through next day",
+  "dash.fanLast": "Last recorded {n} ({date})",
+  "dash.fanCount": "This post gained {n} followers through {day}.",
+  "dash.fanChange": "Publication day {first} · Change the following day {delta}",
+  "dash.fanMissing": "Follower gains for this post have not been recorded for {day}.",
+  "dash.fanPaid": "This total covers a period when ads ran.",
+  "dash.chartPeriod": "Post performance through {day}",
   "dash.recent5": "Latest 5 posts",
   "dash.all": "Full table",
   "dash.clickRow": "Click a row to open that post in the Excel-style table.",
@@ -1736,8 +1745,6 @@ export default {
   "chart.split": "Natural {natural} · ads {ad} (est.)",
 
   "dash.stagePick": "Chart stage",
-  "dash.stageNote1": "D+1: up to midnight of the publishing day (about 4–5 h). Hollow = an ad ran that day.",
-  "dash.stageNote2": "D+2: up to the next midnight. Hollow = an ad ran before then; for views and followers the natural estimate (ads taken out) is dashed.",
   "dash.d2Median": "Median w/o ads",
   "dash.conclusion": "Bottom line",
 

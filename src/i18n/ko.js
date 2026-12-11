@@ -1043,7 +1043,7 @@ export default {
 
   "chart.noData": "아직 데이터가 없어요",
   "chart.vsBase": "기준 대비",
-  "chart.natural": "자연 유입",
+  "chart.natural": "집계 전 광고 기록 없음",
   "chart.adMixed": "광고 포함 (속 빈 점)",
   "chart.baseline": "고정 중앙값",
 
@@ -1066,8 +1066,17 @@ export default {
   "dash.k.cash": "현금 협찬 수익",
   "dash.k.cashSub": "현물 가치 {v} 별도",
   "dash.lowerBetter": "낮을수록 좋음",
-  "dash.fans": "게시 당시 팔로워",
-  "dash.newFans": "D+1 신규 팔로워",
+  "dash.fans": "계정 팔로워 기록",
+  "dash.newFans": "{day} 게시물별 누적 신규 팔로워",
+  "dash.postFansTitle": "이 글을 보고 몇 명이 팔로우했을까?",
+  "dash.cut.d1": "D+1 · 게시 당일까지",
+  "dash.cut.d2": "D+2 · 다음 날까지",
+  "dash.fanLast": "마지막 기록 {n}명 ({date})",
+  "dash.fanCount": "{day}까지 이 글에서 팔로우한 사람은 {n}명이에요.",
+  "dash.fanChange": "게시 당일까지 {first}명 · 다음 날 변화 {delta}명",
+  "dash.fanMissing": "이 글의 {day} 신규 팔로워 수는 아직 기록되지 않았어요.",
+  "dash.fanPaid": "이 집계에는 광고 집행 기간이 포함돼요.",
+  "dash.chartPeriod": "{day}까지의 게시물별 성과",
   "dash.recent5": "최근 게시물 5편",
   "dash.all": "전체 표",
   "dash.clickRow": "행을 누르면 엑셀형 표의 해당 게시물로 이동해요.",
@@ -1736,8 +1745,6 @@ export default {
   "chart.split": "자연 {natural} · 광고 {ad} (추정)",
 
   "dash.stagePick": "그래프 시점",
-  "dash.stageNote1": "D+1: 발행일 자정까지(약 4~5시간). 발행 당일 광고가 있으면 속 빈 점.",
-  "dash.stageNote2": "D+2: 다음 날 자정까지. 그 전에 광고가 돌았으면 속 빈 점, 조회·팔로워는 광고분을 뺀 자연 추정(점선)도 함께.",
   "dash.d2Median": "광고 없는 글 중앙값",
   "dash.conclusion": "결론",
 

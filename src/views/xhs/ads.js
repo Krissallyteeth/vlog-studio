@@ -243,39 +243,34 @@ export async function renderMore({ isCurrent }) {
     </div>`,
   });
   // Which version the server has, so "latest" can be checked against a date, not taken on trust.
-  const showServer = async () => {
-    const server = await latestBuild();
+  const el = document.getElementById('more-server');
+  const showServer = (server) => {
     const state = compareBuild(BUILD, server);
-    const el = document.getElementById('more-server');
     if (el) {
       el.className = `block text-[13px] tabular-nums ${state === 'newer' ? 'font-semibold cf-bad rounded-[6px] px-1' : state === 'latest' ? 'text-muted' : 'text-muted'}`;
       el.textContent = state === 'newer' ? t('pwa.newer', { v: versionText(server) }) : state === 'latest' ? t('pwa.isLatest', { v: versionText(server) }) : t('pwa.serverUnknown');
     }
-    return state;
   };
-  showServer();
+  const onVersion = e => showServer(e.detail);
+  document.addEventListener('app-version-checked', onVersion);
+  latestBuild().then(showServer);
   // Installed apps have no reload button: look for a newer version on demand. When the server has
   // a newer build but the browser does not pick it up, the app files are reloaded from the server.
   document.getElementById('more-update')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.textContent = t('pwa.checking');
-    const state = await showServer();
-    const { checkForUpdate, hardReload } = await import('../../pwa.js');
+    const { checkForUpdate } = await import('../../pwa.js');
     const res = await checkForUpdate();
     if (res === 'updating') return toast(t('pwa.updating'));
-    if (state === 'newer') {
-      toast(t('pwa.updating'));
-      return hardReload();
-    }
     btn.disabled = false;
     btn.textContent = t('pwa.checkBtn');
-    toast(t(state === 'latest' || res === 'latest' ? 'pwa.latest' : 'pwa.unsupported'));
+    toast(t(res === 'latest' ? 'pwa.latest' : 'pwa.serverUnknown'));
   });
   document.getElementById('more-hard')?.addEventListener('click', async () => {
     const { hardReload } = await import('../../pwa.js');
     toast(t('pwa.updating'));
     hardReload();
   });
-  return { kind: 'more' };
+  return { kind: 'more', destroy: () => document.removeEventListener('app-version-checked', onVersion) };
 }

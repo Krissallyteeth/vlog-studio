@@ -10,9 +10,9 @@ import { esc } from '../../ui/dom.js';
  *  - hover/focus: crosshair snaps to the nearest post, tooltip lists title, value, vs baseline
  */
 
-export function lineChart(host, { points, baseline = null, baselineLabel = '', format, height = 190, title = '' }) {
+export function lineChart(host, { points, baseline = null, baselineLabel = '', format, height = 190, title = '', countMax, selected, onSelect }) {
   host.classList.add('chart-host');
-  host._chart = { points, baseline, baselineLabel, format, height, title };
+  host._chart = { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect };
   if (!host._observer && typeof ResizeObserver !== 'undefined') {
     host._observer = new ResizeObserver(() => draw(host));
     host._observer.observe(host);
@@ -21,7 +21,7 @@ export function lineChart(host, { points, baseline = null, baselineLabel = '', f
 }
 
 function draw(host) {
-  const { points, baseline, baselineLabel, format, height, title } = host._chart;
+  const { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect } = host._chart;
   const W = Math.max(260, host.clientWidth || 600);
   const H = height;
   const pad = { l: 46, r: 14, t: 14, b: 24 };
@@ -39,6 +39,10 @@ function draw(host) {
   const span = hi - lo;
   lo = Math.max(lo > 0 ? 0 : lo, lo - span * 0.1);
   hi += span * 0.1;
+  if (Number.isFinite(countMax)) {
+    lo = 0;
+    hi = Math.max(2, 2 * Math.ceil(countMax / 2));
+  }
   const x = (i) => pad.l + (points.length === 1 ? (W - pad.l - pad.r) / 2 : (i * (W - pad.l - pad.r)) / (points.length - 1));
   const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
   const ticks = [lo, (lo + hi) / 2, hi];
@@ -72,6 +76,7 @@ function draw(host) {
       ${points.map((p, i) => (i % every === 0 || i === points.length - 1 ? `<text class="chart-tick" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p.label)}</text>` : '')).join('')}
       ${typeof baseline === 'number' ? `<line class="chart-base" x1="${pad.l}" x2="${W - pad.r}" y1="${y(baseline)}" y2="${y(baseline)}"/><text class="chart-base-label" x="${W - pad.r}" y="${y(baseline) - 5}" text-anchor="end">${esc(baselineLabel)} ${esc(format(baseline))}</text>` : ''}
       <path class="chart-line" d="${path.join('')}"/>
+      ${Number.isFinite(points[selected]?.y) ? `<circle fill="none" stroke="currentColor" cx="${x(selected)}" cy="${y(points[selected].y)}" r="8"/>` : ''}
       ${hasY2 ? `<path class="chart-line-2" d="${path2.join('')}"/>${points.map((p, i) => (typeof p.y2 === 'number' ? `<rect class="chart-dot-2" x="${x(i) - 3.5}" y="${y(p.y2) - 3.5}" width="7" height="7"/>` : '')).join('')}` : ''}
       ${points
         .map((p, i) =>
@@ -129,7 +134,8 @@ function draw(host) {
     });
     return best;
   };
-  let focusIdx = points.length - 1;
+  let focusIdx = selected ?? points.length - 1;
+  if (onSelect) svg.addEventListener('click', e => onSelect(nearest(e.clientX)));
   svg.addEventListener('pointermove', (e) => show((focusIdx = nearest(e.clientX))));
   svg.addEventListener('pointerleave', () => {
     tip.hidden = true;
@@ -139,10 +145,18 @@ function draw(host) {
   hit.addEventListener('focus', () => show(focusIdx));
   hit.addEventListener('blur', () => (tip.hidden = true));
   hit.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') show((focusIdx = Math.max(0, focusIdx - 1)));
-    if (e.key === 'ArrowRight') show((focusIdx = Math.min(points.length - 1, focusIdx + 1)));
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      focusIdx = Math.min(points.length - 1, Math.max(0, focusIdx + (e.key === 'ArrowRight' ? 1 : -1)));
+      show(focusIdx);
+    }
+    if (onSelect && ['Enter',' '].includes(e.key)) {
+      e.preventDefault();
+      onSelect(focusIdx);
+      host.querySelector('.chart-hit')?.focus();
+    }
   });
 }
 
 /** Legend shared by the charts: shape-coded, text in text colours. */
-export const chartLegend = () => `<div class="chart-legend"><span><i class="lg-dot"></i>${esc(t('chart.natural'))}</span><span><i class="lg-ring"></i>${esc(t('chart.adMixed'))}</span><span><i class="lg-nat"></i>${esc(t('chart.naturalEst'))}</span><span><i class="lg-base"></i>${esc(t('chart.baseline'))}</span></div>`;
+export const chartLegend = ({baseline = true} = {}) => `<div class="chart-legend"><span><i class="lg-dot"></i>${esc(t('chart.natural'))}</span><span><i class="lg-ring"></i>${esc(t('chart.adMixed'))}</span><span><i class="lg-nat"></i>${esc(t('chart.naturalEst'))}</span>${baseline ? '<span><i class="lg-base"></i>'+esc(t('chart.baseline'))+'</span>' : ''}</div>`;

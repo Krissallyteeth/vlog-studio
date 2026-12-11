@@ -7,11 +7,12 @@ import { BUILD, compareBuild, latestBuild } from './version.js';
 // The service worker only caches app files. Project data lives in IndexedDB,
 // which an app update never touches.
 
-const RECHECK_MS = 10 * 60 * 1000; // at most one automatic check per 10 minutes
+const RECHECK_MS = 60000;
 let registration = null;
 let updateSW = null;
 let waiting = false;
-let lastCheck = 0;
+let lastCheck = -Infinity;
+let checking = null;
 
 async function applyUpdate() {
   await flushAll().catch(() => {});
@@ -20,39 +21,61 @@ async function applyUpdate() {
   updateSW?.(true);
 }
 
-function showBanner(hard = false) {
+function showBanner() {
   if (document.getElementById('update-banner')) return;
   const bar = document.createElement('div');
   bar.id = 'update-banner';
   bar.className = 'update-banner';
+  bar.setAttribute('role', 'status');
   bar.innerHTML = `<span class="flex-1">${t('pwa.update')}</span>
     <button type="button" class="btn btn-primary btn-sm">${t('pwa.updateBtn')}</button>`;
-  // hard: the server has a newer build that the service worker has not picked up.
-  bar.querySelector('button').addEventListener('click', () => (hard && !waiting ? hardReload() : applyUpdate()));
+  const button = bar.querySelector('button');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = t('pwa.checking');
+    try {
+      const result = await checkForUpdate();
+      if (result === 'updating') return;
+      if (result === 'latest') bar.remove();
+      else toast(t('pwa.serverUnknown'));
+    } finally {
+      button.disabled = false;
+      button.textContent = t('pwa.updateBtn');
+    }
+  });
   document.body.append(bar);
 }
 
 /** Asks the server for a newer app version (the browser otherwise looks only on a fresh start). */
-function lookForUpdate(force = false) {
-  if (!registration || (!force && Date.now() - lastCheck < RECHECK_MS)) return Promise.resolve();
+async function lookForUpdate(force = false) {
+  if (checking) return checking;
+  if (!force && (document.visibilityState === 'hidden' || Date.now() - lastCheck < RECHECK_MS)) return;
   lastCheck = Date.now();
-  return registration
-    .update()
-    .catch(() => {})
-    .then(serverCheck);
-}
-
-/** The server says a newer build is out, yet no new version is waiting: offer to reload it. */
-async function serverCheck() {
-  if (waiting) return;
-  if (compareBuild(BUILD, await latestBuild()) !== 'newer') return;
-  // A new service worker may still be downloading; give it a moment before the fallback.
-  for (let i = 0; i < 40 && !waiting && (registration?.installing || registration?.waiting); i++) await new Promise((r) => setTimeout(r, 250));
-  if (registration?.waiting) waiting = true;
-  showBanner(!waiting);
+  checking = (async () => {
+    const server = await latestBuild();
+    const state = compareBuild(BUILD, server);
+    document.dispatchEvent(new CustomEvent('app-version-checked', { detail: server }));
+    if (state === 'newer' || registration?.waiting) showBanner();
+    if ((state === 'newer' || force) && registration && !registration.waiting && !registration.installing) {
+      await registration.update().catch(() => {});
+    }
+    return state;
+  })();
+  try {
+    return await checking;
+  } finally {
+    checking = null;
+  }
 }
 
 export function setupPWA() {
+  // Check the deployed build even when service worker registration is delayed or unavailable.
+  const check = () => lookForUpdate();
+  check();
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('focus', check);
+  window.addEventListener('online', () => { if (document.visibilityState === 'visible') lookForUpdate(true); });
+  setInterval(check, RECHECK_MS);
   if (!('serviceWorker' in navigator)) return;
   updateSW = registerSW({
     onNeedRefresh() {
@@ -64,14 +87,7 @@ export function setupPWA() {
     },
     onRegisteredSW(_url, r) {
       registration = r ?? null;
-      lastCheck = Date.now();
-      serverCheck();
-      // An installed app is often left open for days: look again when it comes back to the
-      // screen, and every hour while it stays open.
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') lookForUpdate();
-      });
-      setInterval(() => lookForUpdate(true), 60 * 60 * 1000);
+      if (registration?.waiting) showBanner();
     },
   });
 }
@@ -81,14 +97,15 @@ export function setupPWA() {
  * one. Returns 'updating' | 'latest' | 'unsupported'.
  */
 export async function checkForUpdate() {
-  if (!registration || !updateSW) return 'unsupported';
-  if (!waiting) {
-    await lookForUpdate(true);
-    // A newer version found is downloaded first; wait for it a little.
-    for (let i = 0; i < 40 && !waiting && (registration.installing || registration.waiting); i++) await new Promise((r) => setTimeout(r, 250));
-    if (registration.waiting) waiting = true;
+  if (!waiting && !registration?.waiting) {
+    const state = await lookForUpdate(true);
+    for (let i = 0; i < 40 && !waiting && !registration?.waiting && registration?.installing; i++) await new Promise((r) => setTimeout(r, 250));
+    if (!waiting && !registration?.waiting) {
+      if (state !== 'newer') return state === 'latest' ? 'latest' : 'unsupported';
+      await hardReload();
+      return 'updating';
+    }
   }
-  if (!waiting) return 'latest';
   await applyUpdate();
   return 'updating';
 }
@@ -100,15 +117,16 @@ export async function checkForUpdate() {
  */
 export async function hardReload() {
   await flushAll().catch(() => {});
+  const scope = new URL(import.meta.env.BASE_URL, location.origin).href;
   try {
-    const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
-    await Promise.all(regs.map((r) => r.unregister()));
+    const reg = await navigator.serviceWorker?.getRegistration(scope);
+    if (reg?.scope === scope) await reg.unregister();
   } catch {
     /* ignore */
   }
   try {
     const keys = (await globalThis.caches?.keys?.()) ?? [];
-    await Promise.all(keys.map((k) => caches.delete(k)));
+    await Promise.all(keys.filter(k => k.startsWith('workbox-') && k.endsWith('-'+scope)).map(k => caches.delete(k)));
   } catch {
     /* ignore */
   }
