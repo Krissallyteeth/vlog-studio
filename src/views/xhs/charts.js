@@ -2,7 +2,7 @@ import { t } from '../../i18n/index.js';
 import { esc } from '../../ui/dom.js';
 
 /*
- * Post comparisons use dots; the account history uses a line (one measure per chart — never two y-axes).
+ * Each point is one record in publishing order. Gaps in a series break its line.
  *  - series colour: reference palette slot 1 (blue), stepped for dark mode via CSS variables
  *  - natural posts: filled dots; ad-mixed posts: hollow rings (shape, not colour alone)
  *  - fixed median: dashed grey reference line, direct-labelled
@@ -10,9 +10,9 @@ import { esc } from '../../ui/dom.js';
  *  - hover/focus: crosshair snaps to the nearest post, tooltip lists title, value, vs baseline
  */
 
-export function metricChart(host, { points, baseline = null, baselineLabel = '', format, height = 190, title = '', countMax, selected, onSelect, connect = false }) {
+export function metricChart(host, { points, baseline = null, baselineLabel = '', format, height = 190, title = '', countMax, selected, onSelect }) {
   host.classList.add('chart-host');
-  host._chart = { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect, connect };
+  host._chart = { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect };
   if (!host._observer && typeof ResizeObserver !== 'undefined') {
     host._observer = new ResizeObserver(() => draw(host));
     host._observer.observe(host);
@@ -21,7 +21,7 @@ export function metricChart(host, { points, baseline = null, baselineLabel = '',
 }
 
 function draw(host) {
-  const { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect, connect } = host._chart;
+  const { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect } = host._chart;
   const W = Math.max(260, host.clientWidth || 600);
   const H = height;
   const pad = { l: 46, r: 14, t: 14, b: 24 };
@@ -46,23 +46,30 @@ function draw(host) {
   const x = (i) => pad.l + (points.length === 1 ? (W - pad.l - pad.r) / 2 : (i * (W - pad.l - pad.r)) / (points.length - 1));
   const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
   const ticks = [lo, (lo + hi) / 2, hi];
-  const path = [];
-  let pen = false;
-  if (connect) points.forEach((p, i) => {
-    if (typeof p.y !== 'number') {
-      pen = false;
-      return;
-    }
-    path.push(`${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`);
-    pen = true;
-  });
+  function linePath(valueOf) {
+    const segments = [];
+    let command = 'M';
+    points.forEach((p, i) => {
+      const value = valueOf(p);
+      if (Number.isFinite(value)) {
+        segments.push(`${command}${x(i).toFixed(1)},${y(value).toFixed(1)}`);
+        command = 'L';
+      } else {
+        command = 'M';
+      }
+    });
+    return segments.join('');
+  }
+  const hasEstimate = points.some(p => Number.isFinite(p.y2));
+  const organicCount = p => p.admixed ? p.y2 : p.y;
   const every = Math.ceil(points.length / Math.max(2, Math.floor((W - pad.l) / 70)));
   host.innerHTML = `
     <svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(title)}">
       ${ticks.map((v) => `<line class="chart-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text class="chart-tick" x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${esc(format(v))}</text>`).join('')}
       ${points.map((p, i) => (i % every === 0 || i === points.length - 1 ? `<text class="chart-tick" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p.label)}</text>` : '')).join('')}
       ${typeof baseline === 'number' ? `<line class="chart-base" x1="${pad.l}" x2="${W - pad.r}" y1="${y(baseline)}" y2="${y(baseline)}"/><text class="chart-base-label" x="${W - pad.r}" y="${y(baseline) - 5}" text-anchor="end">${esc(baselineLabel)} ${esc(format(baseline))}</text>` : ''}
-      ${connect ? `<path class="chart-line" d="${path.join('')}"/>` : ''}
+      <path class="chart-line" d="${linePath(p => p.y)}"/>
+      ${hasEstimate ? `<path class="chart-line-2" d="${linePath(organicCount)}"/>` : ''}
       ${Number.isFinite(points[selected]?.y) ? `<circle fill="none" stroke="currentColor" cx="${x(selected)}" cy="${y(points[selected].y)}" r="8"/>` : ''}
       ${points.map((p,i) => Number.isFinite(p.y2) ? `<rect class="chart-dot-2" x="${x(i)-3.5}" y="${y(p.y2)-3.5}" width="7" height="7"/>` : '').join('')}
       ${points

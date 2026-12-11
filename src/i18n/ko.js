@@ -1076,7 +1076,7 @@ export default {
   "dash.fanChange": "게시 당일까지 {first}명 · 다음 날 변화 {delta}명",
   "dash.fanMissing": "이 글의 {day} 신규 팔로워 수는 아직 기록되지 않았어요.",
   "dash.fanPaid": "이 집계에는 광고 집행 기간이 포함돼요.",
-  "dash.chartPeriod": "{day}까지의 게시물별 성과 · 점 하나가 게시물 한 편이에요",
+  "dash.chartPeriod": "게시 순서로 보는 {day} 성과 · 점 하나가 게시물 한 편이에요",
   "dash.recent5": "최근 게시물 5편",
   "dash.all": "전체 표",
   "dash.clickRow": "행을 누르면 엑셀형 표의 해당 게시물로 이동해요.",
@@ -1741,7 +1741,7 @@ export default {
 
   "pf.aiTip": "샤오훙수 AI 제안: {text}",
 
-  "chart.naturalEst": "자연 유입 추정 (네모)",
+  "chart.naturalEst": "자연 유입 추정 (주황 점선)",
   "chart.split": "자연 {natural} · 광고 {ad} (추정)",
 
   "dash.stagePick": "그래프 시점",

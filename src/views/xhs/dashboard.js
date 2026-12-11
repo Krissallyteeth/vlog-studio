@@ -321,7 +321,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   bindBudget(root);
   if (!empty) {
     const account = $('[data-chart="followers"]',root);
-    if (account) metricChart(account, { connect:true, points:list.map(p => ({y:p.followers,label:`#${p.no ?? ''}`,title:p.title,date:p.date})), format:v=>fmt('views',v),title:t('dash.fans') });
+    if (account) metricChart(account, { points:list.map(p => ({y:p.followers,label:`#${p.no ?? ''}`,title:p.title,date:p.date})), format:v=>fmt('views',v),title:t('dash.fans') });
     const picker = $('#fan-post',root);
     const maxFans = Math.max(0,...list.flatMap(p=>[p.d1?.newFollowers,p.d2?.newFollowers]).filter(Number.isFinite));
     let chartStage = 'd1';

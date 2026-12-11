@@ -1076,7 +1076,7 @@ export default {
   "dash.fanChange": "发布当天 {first} 人 · 次日变化 {delta} 人",
   "dash.fanMissing": "尚未记录这篇笔记在 {day} 的涨粉数。",
   "dash.fanPaid": "这段统计时间内有广告投放。",
-  "dash.chartPeriod": "截至 {day} 的各篇笔记表现 · 每个圆点代表一篇笔记",
+  "dash.chartPeriod": "按发布顺序查看各篇笔记的 {day} 表现 · 每个点代表一篇笔记",
   "dash.recent5": "最近 5 篇笔记",
   "dash.all": "完整表格",
   "dash.clickRow": "点击一行可跳到 Excel 式表格中的该笔记。",
@@ -1741,7 +1741,7 @@ export default {
 
   "pf.aiTip": "小红书AI建议：{text}",
 
-  "chart.naturalEst": "自然流量估算（方块）",
+  "chart.naturalEst": "自然流量估算（橙色虚线）",
   "chart.split": "自然 {natural} · 推广 {ad}（估算）",
 
   "dash.stagePick": "图表时点",

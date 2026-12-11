@@ -1076,7 +1076,7 @@ export default {
   "dash.fanChange": "Publication day {first} · Change the following day {delta}",
   "dash.fanMissing": "Follower gains for this post have not been recorded for {day}.",
   "dash.fanPaid": "This total covers a period when ads ran.",
-  "dash.chartPeriod": "Post performance through {day} · each dot is a post",
+  "dash.chartPeriod": "{day} performance in publishing order · one dot per post",
   "dash.recent5": "Latest 5 posts",
   "dash.all": "Full table",
   "dash.clickRow": "Click a row to open that post in the Excel-style table.",
@@ -1741,7 +1741,7 @@ export default {
 
   "pf.aiTip": "Platform AI suggests: {text}",
 
-  "chart.naturalEst": "Estimated organic count (square)",
+  "chart.naturalEst": "Estimated organic count (dashed orange line)",
   "chart.split": "Natural {natural} · ads {ad} (est.)",
 
   "dash.stagePick": "Chart stage",
