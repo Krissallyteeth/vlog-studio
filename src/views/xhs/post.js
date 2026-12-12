@@ -37,6 +37,7 @@ import { imageMedians } from '../../xhs/format-compare.js';
 import { bindFormatPicker, formatPickerHtml, formatView, inView } from './format-view.js';
 import { formatPickHtml, noteAdviceHtml, pickFormat } from './stage-notes.js';
 import { checkpointHtml, bindCheckpoints } from './checkpoints.js';
+import { bindCheckpointUpload } from './checkpoint-upload.js';
 
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 
@@ -95,7 +96,7 @@ export async function renderContents({ isCurrent, previous, keepY }) {
 }
 
 // ── 게시물 상세: 기획 → 배포 → 통계 → 광고 → 분석 ─────────
-export async function renderPost([id, section], { isCurrent, keepY, previous }) {
+export async function renderPost([id, section, captureDay], { isCurrent, keepY, previous }) {
   const [post, posts, baseline, settings, projects, income] = await Promise.all([getPost(id), listPosts(), activeBaseline(), getSettings(), listProjects(), listIncome()]);
   if (!isCurrent()) return null;
   if (!post) {
@@ -253,6 +254,7 @@ export async function renderPost([id, section], { isCurrent, keepY, previous }) 
         ${post.screenshots.length ? `<p class="mt-2 text-[13px]"><a class="link-btn" href="#/ocr/${encodeURIComponent(post.id)}">${esc(t('post.shots', { n: post.screenshots.length }))}</a></p>` : ''}
         <div class="mt-3 flex flex-wrap gap-2">${['d1', 'd2'].map((w) => `<a class="btn btn-secondary btn-sm" href="#/ocr/${encodeURIComponent(post.id)}/${w}">${icon('scan', 'size-4')}${esc(t(Object.values(post[w] ?? {}).some((v) => v != null) ? 'post.reShot' : 'post.shot', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</a>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('post.reShotHelp'))}</p>
+        <div class="mt-2 flex flex-wrap gap-2">${[3,4].map(day => `<a class="btn btn-secondary btn-sm" href="#/c/${encodeURIComponent(post.id)}/checkpoints/d${day}">${icon('scan','size-4')}${esc(t('br.photoDay',{day:'D+'+day}))}</a>`).join('')}</div>
         <div class="mt-3 grid gap-3 sm:grid-cols-2">${['d1', 'd2'].map((w) => `<label class="field"><span class="field-label">${esc(t('sn.noteLabel', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</span><textarea class="input min-h-[64px]" data-stage-note="${w}" rows="2" maxlength="1000" placeholder="${esc(t('sn.notePh'))}">${esc(post.stageNotes?.[w] ?? '')}</textarea></label>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('sn.noteHelpPost'))}</p>
       </section>
@@ -270,6 +272,7 @@ export async function renderPost([id, section], { isCurrent, keepY, previous }) 
 
   bindRecord(root,post,choice);
   bindCheckpoints(root, post);
+  const releaseCapture = bindCheckpointUpload(root, post, captureDay);
   bindFunnel(root, post, posts, baseline, model);
   bindAdSim(root, posts, { post, baseline, model });
   const takeAdFiles = bindAdUpload(root, id);
@@ -373,11 +376,10 @@ export async function renderPost([id, section], { isCurrent, keepY, previous }) 
   if (section === 'checkpoints') {
     const panel = root.querySelector('#post-checkpoints');
     panel.open = true;
-    panel.querySelector('[data-point-editor]').open = true;
-    requestAnimationFrame(() => panel.scrollIntoView({block:'start'}));
+    requestAnimationFrame(() => panel.querySelector('[data-checkpoint-upload]').scrollIntoView({block:'start'}));
   }
   if (previous?.savedAdPost === id) root.querySelector('#ad-round-review')?.scrollIntoView({ block: 'center' });
-  return { kind: 'xhs-post', destroy: off, takeAdFiles };
+  return { kind: 'xhs-post', destroy() { off(); releaseCapture(); }, takeAdFiles };
 }
 
 /** Ad record form. Resolves with the edited ad, 'delete', or null. */

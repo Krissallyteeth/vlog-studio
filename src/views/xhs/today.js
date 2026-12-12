@@ -111,7 +111,7 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
     if (!due) return [];
     const vars = {stage:due.stage,title:p.title,date:due.date};
     return [due.upcoming ? '<p class="text-[13px]">'+text('pc.due.next',vars)+'</p>'
-      : '<p><a class="link-btn text-[14px]" href="'+postUrl(p.id)+'/checkpoints">'+text('pc.due.'+due.missing,vars)+'</a></p>'];
+      : '<p><a class="link-btn text-[14px]" href="'+postUrl(p.id)+'/checkpoints/d'+due.stage.slice(2)+'">'+text('pc.due.'+due.missing,vars)+'</a></p>'];
   }).join('');
   const due = posts.filter((p) => (view === 'all' || isImage(p) === (format === 'image')) && p.date && p.date < today && addDays(p.date,7) >= today)
     .map((p) => ({ p, key: p.d1?.views == null ? 'd1' : p.d2?.views == null && addDays(p.date,2) <= today ? 'd2' : null }))

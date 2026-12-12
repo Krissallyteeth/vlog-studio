@@ -5,6 +5,7 @@ import { esc, toast } from '../../ui/dom.js';
 import { counts, fields, normalizePoints, percents, pointKey, pointsTrend } from '../../xhs/checkpoints.js';
 import { putCheckpoint } from '../../xhs/db.js';
 import { normalizePost, notifyChanged, stageFromDates } from '../../xhs/store.js';
+import { checkpointUploadHtml } from './checkpoint-upload.js';
 
 const say = (key, vars) => esc(t('br.'+key, vars));
 const metric = k => esc(t('m.'+k)) + (percents.includes(k) ? ' (%)' : '');
@@ -25,6 +26,7 @@ export function checkpointHtml(post, choice) {
   }).join('');
   return `<details class="mt-3 rounded-[12px] border border-line p-3" id="post-checkpoints" ${choice.breakout || points.length ? 'open' : ''}>
     <summary class="cursor-pointer font-semibold">${say('title')}</summary><p class="my-2 text-[13px] text-muted">${say('help')}</p>${trends}<ul class="text-[13px]">${history}</ul>
+    ${checkpointUploadHtml()}
     <details class="mt-2" data-point-editor><summary class="link-btn cursor-pointer">${say('add')}</summary>
     <form class="mt-2 grid gap-2" data-point-form>
     ${label('at','<input type="datetime-local" class="input" name="at" required>')}

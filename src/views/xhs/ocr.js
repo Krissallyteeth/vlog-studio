@@ -96,6 +96,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
             <div class="segmented segmented-2" role="radiogroup">${FORMATS.map((f) => `<button type="button" class="seg" data-fmt="${f}">${esc(t(`nf.${f}`))}</button>`).join('')}</div></div>
         </div>
         <p class="mt-2 text-[12px] text-muted" id="ocr-fmt-note"></p>
+        <div id="late-capture-links" class="mt-2 flex flex-wrap gap-2"></div>
         <div id="ocr-adask"></div>
         <div class="mt-3 rounded-[12px] border border-line p-3">
           <p class="text-[14px] font-semibold" id="ocr-info-title"></p>
@@ -174,7 +175,11 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     drawAdAsk();
     drawNotes();
   };
-  const drawNew = () => $('#ocr-new', root).classList.toggle('hidden', state.postId !== 'new');
+  const drawNew = () => {
+    $('#ocr-new', root).classList.toggle('hidden', state.postId !== 'new');
+    $('#late-capture-links', root).innerHTML = post() ? [3,4].map(day =>
+      `<a class="btn btn-secondary btn-sm" href="#/c/${encodeURIComponent(post().id)}/checkpoints/d${day}">${esc(t('br.photoDay',{day:'D+'+day}))}</a>`).join('') : '';
+  };
   // Format switch, its note, the hint from the screenshots, and the rows a 图文 does not have.
   const drawFormat = () => {
     if (state.stage === 'd1' && $('#ocr-info', root)) drawInfo(); // the video row comes and goes with the format
