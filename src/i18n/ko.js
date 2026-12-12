@@ -2527,7 +2527,7 @@ export default {
   "br.note": "유입 경로 · 시청자 등 캡처 메모",
   "br.files": "캡처 이미지 (이 브라우저에 보관)",
   "br.photoDay": "{day} 사진 업로드",
-  "br.photoTitle": "D+3 · D+4 사진으로 기록",
+  "br.photoTitle": "D+3~D+5 사진으로 기록",
   "br.photoReview": "사진의 实时 표시는 캡처한 시각을 입력하세요. 나머지 수치는 플랫폼 집계 시각을 확인하세요. 사진을 눌러 수치를 대조한 뒤 저장하세요.",
   "br.reading": "사진 {n}/{total}장 인식 중",
   "br.readDone": "확실하게 읽은 지표 {n}개예요. 빈칸과 수치를 확인하세요.",

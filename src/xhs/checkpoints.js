@@ -1,5 +1,6 @@
 import { isValidDate } from '../lib/dates.js';
 
+export const checkpointDays = [3, 4, 5];
 export const counts = ['views', 'newFollowers', 'likes', 'comments', 'favorites', 'shares', 'danmaku', 'exposure', 'plays60s'];
 export const percents = ['ctr', 'exit2s', 'retain5s', 'interactionRate', 'completion'];
 export const fields = [...counts, ...percents, 'avgWatch'];

@@ -36,6 +36,7 @@ import { FORMATS, expsFor, hasMetric, isImage } from '../../xhs/note-format.js';
 import { imageMedians } from '../../xhs/format-compare.js';
 import { bindFormatPicker, formatPickerHtml, formatView, inView } from './format-view.js';
 import { formatPickHtml, noteAdviceHtml, pickFormat } from './stage-notes.js';
+import { checkpointDays } from '../../xhs/checkpoints.js';
 import { checkpointHtml, bindCheckpoints } from './checkpoints.js';
 import { bindCheckpointUpload } from './checkpoint-upload.js';
 
@@ -254,7 +255,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
         ${post.screenshots.length ? `<p class="mt-2 text-[13px]"><a class="link-btn" href="#/ocr/${encodeURIComponent(post.id)}">${esc(t('post.shots', { n: post.screenshots.length }))}</a></p>` : ''}
         <div class="mt-3 flex flex-wrap gap-2">${['d1', 'd2'].map((w) => `<a class="btn btn-secondary btn-sm" href="#/ocr/${encodeURIComponent(post.id)}/${w}">${icon('scan', 'size-4')}${esc(t(Object.values(post[w] ?? {}).some((v) => v != null) ? 'post.reShot' : 'post.shot', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</a>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('post.reShotHelp'))}</p>
-        <div class="mt-2 flex flex-wrap gap-2">${[3,4].map(day => `<a class="btn btn-secondary btn-sm" href="#/c/${encodeURIComponent(post.id)}/checkpoints/d${day}">${icon('scan','size-4')}${esc(t('br.photoDay',{day:'D+'+day}))}</a>`).join('')}</div>
+        <div class="mt-2 flex flex-wrap gap-2">${checkpointDays.map(day => `<a class="btn btn-secondary btn-sm" href="#/c/${encodeURIComponent(post.id)}/checkpoints/d${day}">${icon('scan','size-4')}${esc(t('br.photoDay',{day:'D+'+day}))}</a>`).join('')}</div>
         <div class="mt-3 grid gap-3 sm:grid-cols-2">${['d1', 'd2'].map((w) => `<label class="field"><span class="field-label">${esc(t('sn.noteLabel', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</span><textarea class="input min-h-[64px]" data-stage-note="${w}" rows="2" maxlength="1000" placeholder="${esc(t('sn.notePh'))}">${esc(post.stageNotes?.[w] ?? '')}</textarea></label>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('sn.noteHelpPost'))}</p>
       </section>

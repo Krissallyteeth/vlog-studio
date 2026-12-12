@@ -5,7 +5,7 @@ import { now } from '../../lib/ids.js';
 import { compressImage } from '../../data/media.js';
 import { getAll, putCheckpoint } from '../../xhs/db.js';
 import { chinaDay } from '../../xhs/decisions.js';
-import { counts, fields, normalizePoints, percents, pointKey } from '../../xhs/checkpoints.js';
+import { checkpointDays, counts, fields, normalizePoints, percents, pointKey } from '../../xhs/checkpoints.js';
 import { normalizePost, notifyChanged, stageFromDates } from '../../xhs/store.js';
 import { extractMetrics, mergeResults, confirmByPeer } from '../../xhs/ocr-parse.js';
 import { metricLines, noteExtras } from '../../xhs/ocr-note.js';
@@ -65,8 +65,13 @@ export function bindCheckpointUpload(root, post, captureDay) {
       saved.innerHTML = shots.map((s,i)=>'<a href="'+esc(savedUrls[i])+'" target="_blank" rel="noopener"><img class="h-24 w-20 rounded object-cover object-top" src="'+esc(savedUrls[i])+'" alt="'+esc(s.name)+'"></a>').join('') || say('br.noLocalPhotos');
     } catch { saved.textContent=t('br.failed'); }
   };
-  for (const day of [3,4]) el.day.add(new Option('D+'+day+' · '+dayOf(day),String(day)));
-  el.day.value = captureDay ? captureDay.slice(1) : dayOf(4) <= chinaDay() ? '4' : '3';
+  const today = chinaDay();
+  for (const day of checkpointDays) {
+    const date = dayOf(day);
+    el.day.add(new Option('D+'+day+' · '+date,String(day)));
+    if (date && date <= today) el.day.value = String(day);
+  }
+  if (captureDay) el.day.value = captureDay.slice(1);
   const draw = () => {
     form.querySelector('[data-thumbs]').innerHTML = files.map((item,i) => '<figure><a target="_blank" rel="noopener" href="'+esc(item.url)+'"><img class="h-20 w-16 rounded object-cover object-top" src="'+esc(item.url)+'" alt="'+esc(item.file.name)+'"></a><button type="button" class="link-btn text-xs" data-remove="'+i+'">'+say('common.delete')+'</button></figure>').join('');
     read.disabled = busy || !files.length;

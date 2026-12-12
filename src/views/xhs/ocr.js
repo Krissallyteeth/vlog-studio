@@ -10,6 +10,7 @@ import { fmt, parseInput, toEditText } from '../../xhs/format.js';
 import { INPUT_METRICS, METRIC } from '../../xhs/metrics.js';
 import { confirmByPeer, extractMetrics, mergeResults, totalsFromChannels } from '../../xhs/ocr-parse.js';
 import { followerCount, isProfileScreen, metricLines, noteExtras } from '../../xhs/ocr-note.js';
+import { checkpointDays } from '../../xhs/checkpoints.js';
 import { noteMetaHtml } from './note-meta.js';
 import { ordered } from '../../xhs/stats.js';
 import { getSettings, listPosts, normalizeAd, normalizePost, savePosts } from '../../xhs/store.js';
@@ -177,7 +178,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   };
   const drawNew = () => {
     $('#ocr-new', root).classList.toggle('hidden', state.postId !== 'new');
-    $('#late-capture-links', root).innerHTML = post() ? [3,4].map(day =>
+    $('#late-capture-links', root).innerHTML = post() ? checkpointDays.map(day =>
       `<a class="btn btn-secondary btn-sm" href="#/c/${encodeURIComponent(post().id)}/checkpoints/d${day}">${esc(t('br.photoDay',{day:'D+'+day}))}</a>`).join('') : '';
   };
   // Format switch, its note, the hint from the screenshots, and the rows a 图文 does not have.

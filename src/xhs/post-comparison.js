@@ -1,7 +1,7 @@
 import { noteFormat } from './note-format.js';
 import { median } from './stats.js';
 import { windowOf } from './growth.js';
-import { stageFromDates } from './store.js';
+import { checkpointDays } from './checkpoints.js';
 import { addDays } from '../lib/dates.js';
 
 export function followerCosts(posts, choices) {
@@ -40,11 +40,11 @@ export function organicExample(posts) {
 // Missing counts and observed zeros lead to different follow-up tasks.
 export function checkpointDue(post, today, candidate) {
   if (!candidate) return null;
-  const stage = stageFromDates(post.date,today);
-  if (!['D+2','D+3','D+4'].includes(stage)) return null;
-  for (const day of [3,4]) {
+  const tomorrow = addDays(today,1);
+  if (!tomorrow) return null;
+  for (const day of checkpointDays) {
     const date = addDays(post.date,day);
-    if (date < today || date > addDays(today,1)) continue;
+    if (date < today || date > tomorrow) continue;
     const rows = (post.checkpoints ?? []).filter(r => r.at.slice(0,10) === date);
     const views = rows.some(r => Number.isFinite(r.values.views));
     const fans = rows.some(r => Number.isFinite(r.values.newFollowers));

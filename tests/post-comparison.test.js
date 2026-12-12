@@ -70,8 +70,14 @@ it('forecasts the next checkpoint and only requests missing observations for a q
   expect(checkpointDue(p,'2025-08-14',true).missing).toBe('fans');
   expect(checkpointDue(p,'2025-08-14',false)).toBeNull();
   p.checkpoints.push({at:'2025-08-14T00:00',values:{newFollowers:0}});
-  expect(checkpointDue(p,'2025-08-14',true)).toBeNull();
+  expect(checkpointDue(p,'2025-08-14',true)).toMatchObject({stage:'D+5',upcoming:true,date:'2025-08-15'});
+  expect(checkpointDue(p,'2025-08-15',false)).toBeNull();
+  expect(checkpointDue(p,'2025-08-15',true)).toMatchObject({stage:'D+5',upcoming:false,missing:'both'});
+  p.checkpoints.push({at:'2025-08-15T00:00',values:{newFollowers:0}});
+  expect(checkpointDue(p,'2025-08-15',true).missing).toBe('views');
+  p.checkpoints.push({at:'2025-08-15T14:00',values:{views:23}});
   expect(checkpointDue(p,'2025-08-15',true)).toBeNull();
+  expect(checkpointDue(p,'2025-08-16',true)).toBeNull();
 });
 
 it('retires a first-day candidate when both day-two measures trail its previous matched group',()=>{
