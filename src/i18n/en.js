@@ -60,6 +60,8 @@ export default {
   "coach.great": "Strong across metrics",
   "coach.solid": "More strengths than weaknesses",
   "coach.even": "Typical or mixed results",
+  "cont.latestTotals": "Latest totals",
+  "cont.initialMetrics": "D+1 early metrics",
   "coach.soft": "More weaknesses than strengths",
   "coach.fix": "Several areas need work",
   "coach.verify": "Organic verdict unavailable",

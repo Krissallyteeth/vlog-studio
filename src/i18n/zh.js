@@ -60,6 +60,8 @@ export default {
   "coach.great": "多项表现突出",
   "coach.solid": "优势较多",
   "coach.even": "一般或表现不一",
+  "cont.latestTotals": "最新累计",
+  "cont.initialMetrics": "D+1 初期指标",
   "coach.soft": "偏弱指标较多",
   "coach.fix": "多项有待改善",
   "coach.verify": "暂不评价自然表现",

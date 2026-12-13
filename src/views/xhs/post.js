@@ -36,7 +36,7 @@ import { FORMATS, expsFor, hasMetric, isImage } from '../../xhs/note-format.js';
 import { imageMedians } from '../../xhs/format-compare.js';
 import { bindFormatPicker, formatPickerHtml, formatView, inView } from './format-view.js';
 import { formatPickHtml, noteAdviceHtml, pickFormat } from './stage-notes.js';
-import { checkpointDays } from '../../xhs/checkpoints.js';
+import { checkpointDays, normalizePoints } from '../../xhs/checkpoints.js';
 import { checkpointHtml, bindCheckpoints } from './checkpoints.js';
 import { bindCheckpointUpload } from './checkpoint-upload.js';
 
@@ -46,6 +46,19 @@ const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
 // Where the list was when a post was opened from it: back there on return.
 let contentsY = 0;
 const FROM_LIST = ['xhs-post', 'xhs-ocr'];
+
+function latestTotals(post) {
+  const points = normalizePoints(post.checkpoints);
+  const totals = ['views', 'newFollowers'].flatMap(key => {
+    const point = points.findLast(row => key in row.values);
+    if (!point) return [];
+    const day = (Date.parse(point.at.slice(0, 10)) - Date.parse(post.date)) / 86400000;
+    const date = Number.isInteger(day) && day >= 0 ? 'D+' + day : point.at.slice(0, 10);
+    return [`<span>${esc(t('m.' + key))} <b>${esc(fmt(key, point.values[key]))}</b>
+      <small class="text-muted">${esc(date)} · ${point.at.slice(11)} ${esc(t('br.' + point.kind))}</small></span>`];
+  });
+  return totals.length ? `<div class="mt-2 text-[13px]"><b>${esc(t('cont.latestTotals'))}</b><div class="flex flex-wrap gap-x-3">${totals.join('')}</div></div>` : '';
+}
 
 export async function renderContents({ isCurrent, previous, keepY }) {
   const [posts, baseline, projects, settings] = await Promise.all([listPosts(), activeBaseline(), listProjects(), getSettings()]);
@@ -77,9 +90,11 @@ export async function renderContents({ isCurrent, previous, keepY }) {
             (p) => `<li><a class="card block" href="#/c/${encodeURIComponent(p.id)}">
           <div class="flex items-center justify-between gap-2 text-[12px] text-muted"><span class="tabular-nums">${esc(p.date)} ${esc(p.time)} · No.${p.no ?? ''}${p.contentType ? ` · ${esc(p.contentType)}` : ''}</span><span class="flex gap-1">${isImage(p) ? `<span class="badge bg-surface-2">${esc(t('nf.image'))}</span>` : ''}<span class="badge ${p.validity === '유효' ? 'cf-good' : 'cf-mid'}">${esc(p.validity)}</span></span></div>
           <p class="mt-1 text-[16px] font-semibold">${esc(p.title || t('xg.untitled'))}</p>
+          ${latestTotals(p)}
           ${listReview(p,posts,baseline,model,growthReport(p,posts),decision(p,posts,baseline,{model,settings:settings.adPolicy,orders}))}
           ${p.projectId ? `<p class="text-[12px] text-muted">${icon('idea', 'size-3.5 inline')} ${esc(projectName(p.projectId))}</p>` : ''}
-          <div class="mt-2 grid grid-cols-4 gap-1.5 text-[12px]">${cardKeys(p).map((k) => `<div class="rounded-[8px] px-2 py-1 ${cardClass(p, k)}"><p class="opacity-75">${esc(t(k === 'interactionRate' ? 'coach.shortInteraction' : 'm.' + k))}</p><p class="font-semibold tabular-nums">${esc(fmt(k, stage(p)[k]) || '–')}</p></div>`).join('')}</div>
+          <p class="mt-2 text-[12px] text-muted">${esc(t('cont.initialMetrics'))}</p>
+          <div class="grid grid-cols-4 gap-1.5 text-[12px]">${cardKeys(p).map((k) => `<div class="rounded-[8px] px-2 py-1 ${cardClass(p, k)}"><p class="opacity-75">${esc(t(k === 'interactionRate' ? 'coach.shortInteraction' : 'm.' + k))}</p><p class="font-semibold tabular-nums">${esc(fmt(k, stage(p)[k]) || '–')}</p></div>`).join('')}</div>
         </a>${nextShot(p) ? `<a class="btn btn-secondary btn-sm mt-1.5" href="#/ocr/${encodeURIComponent(p.id)}">${icon('scan', 'size-4')}${esc(t(nextShot(p) === 'd1' ? 'cont.d1Shot' : 'cont.d2Shot'))}</a>` : ''}</li>`,
           )
           .join('')}</ul><div class="mt-3">${relativeNote()}</div>`

@@ -60,6 +60,8 @@ export default {
   "coach.great": "여러 지표에서 우수",
   "coach.solid": "좋은 지표가 더 많아요",
   "coach.even": "평소 수준·엇갈린 반응",
+  "cont.latestTotals": "최근 누적",
+  "cont.initialMetrics": "D+1 초기 지표",
   "coach.soft": "아쉬운 지표가 더 많아요",
   "coach.fix": "여러 지표 개선 필요",
   "coach.verify": "자연 성과 평가 제외",
