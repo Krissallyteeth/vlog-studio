@@ -1043,6 +1043,9 @@ export default {
 
   "nav.ocr": "截图识别",
 
+  "chart.hideMissing": "隐藏未记录项",
+  "chart.filterHint": "按指标隐藏无记录的笔记及空图表，保留零值。",
+  "chart.emptyFilter": "此时段暂无指标记录。取消勾选“隐藏未记录项”可查看待录入项。",
   "chart.unrecorded": "{day} 此项未记录",
   "chart.reference": "{day} 记录 · {value}",
   "chart.recorded": "{day} 已记录 {n} 篇",

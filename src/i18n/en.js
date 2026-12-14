@@ -1043,6 +1043,9 @@ export default {
 
   "nav.ocr": "Screenshot OCR",
 
+  "chart.hideMissing": "Hide missing data",
+  "chart.filterHint": "Hide posts without a reading for each metric and hide empty charts. Keep zeros.",
+  "chart.emptyFilter": "No readings for this period. Uncheck Hide missing data to see the missing entries.",
   "chart.unrecorded": "No {day} reading recorded",
   "chart.reference": "{day} reading · {value}",
   "chart.recorded": "{day} records · {n} posts",

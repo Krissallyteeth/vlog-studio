@@ -16,7 +16,7 @@ import { fmt, signedPct, won, yuan } from '../../xhs/format.js';
 import { METRIC } from '../../xhs/metrics.js';
 import { BASELINE_SIZE, adTotals, buildBaseline, criteria, judge, median, medians, ordered, relDiff, stage, validPosts } from '../../xhs/stats.js';
 import { activeBaseline, addBaseline, getBaselines, getSettings, listIncome, listPosts, onXhsChange } from '../../xhs/store.js';
-import { chartLegend, metricChart, metricGroups } from './charts.js';
+import { chartLegend, metricChart, metricGroups, visiblePoints } from './charts.js';
 import { relativeNote, xhsPage } from './shell.js';
 import { adAnalysisSection } from './ads.js';
 import { insightList } from './insight-text.js';
@@ -271,8 +271,17 @@ export async function renderDashboard({ isCurrent, keepY }) {
 
       <section class="mt-4" aria-labelledby="chart-period">
         <div class="flex flex-wrap items-center justify-between gap-2"><h2 id="chart-period" class="font-semibold"></h2>
-          <div class="segmented segmented-2 !w-auto" role="group" aria-label="${esc(t('dash.stagePick'))}">${['d1','d2'].map(w => `<button type="button" class="seg px-3" data-chart-stage="${w}">${esc(t('dash.cut.'+w))}</button>`).join('')}</div></div>
-        <div class="mt-2">${chartLegend({baseline:chartGroups.length > 0})}</div>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
+            <label class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 text-[12px] font-medium sm:gap-2 sm:text-[13px]" title="${esc(t('chart.filterHint'))}">
+              <input type="checkbox" data-hide-missing class="size-4 cursor-pointer accent-current" aria-describedby="chart-filter-hint">
+              ${esc(t('chart.hideMissing'))}
+            </label>
+            <span class="sr-only" id="chart-filter-hint">${esc(t('chart.filterHint'))}</span>
+            <div class="segmented segmented-2 !w-auto" role="group" aria-label="${esc(t('dash.stagePick'))}">${['d1','d2'].map(w => `<button type="button" class="seg px-1 text-[12px] sm:px-3 sm:text-[13px]" data-chart-stage="${w}">${esc(t('dash.cut.'+w))}</button>`).join('')}</div>
+          </div>
+        </div>
+        <div class="mt-2" data-chart-legend>${chartLegend({baseline:chartGroups.length > 0})}</div>
+        <p data-chart-empty hidden role="status" class="mt-3 text-[13px] text-muted">${esc(t('chart.emptyFilter'))}</p>
         <div class="mt-2 grid min-w-0 grid-cols-1 content-start gap-3 md:grid-cols-2 xl:grid-cols-3">
           <section class="card col-span-full min-w-0"><h3 id="fan-chart-title" class="text-[14px] font-semibold"></h3>
             <div class="mt-2 grid items-start gap-4 md:grid-cols-2">
@@ -282,7 +291,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
           ${withFans.length ? `<details class="card col-span-full min-w-0"><summary class="cursor-pointer text-[14px] font-semibold">${esc(t('dash.fans'))} · ${esc(t('dash.fanLast',{n:fmt('views',withFans.at(-1).followers),date:withFans.at(-1).date}))}</summary>
             <div class="mt-2" data-chart="followers"></div></details>` : ''}
           ${chartGroups.map(({format, keys}) =>
-            (view === 'all' ? `<h3 class="col-span-full font-semibold">${esc(t('nf.'+format))}</h3>` : '') +
+            (view === 'all' ? `<h3 class="col-span-full font-semibold" data-chart-heading="${format}">${esc(t('nf.'+format))}</h3>` : '') +
             keys.map(k => chartCard(format,k)).join('')).join('')}
         </div>
       </section>
@@ -329,11 +338,21 @@ export async function renderDashboard({ isCurrent, keepY }) {
   bindBudget(root);
   if (!empty) {
     const account = $('[data-chart="followers"]',root);
-    if (account) metricChart(account, { points:list.map(p => ({y:p.followers,label:`#${p.no ?? ''}`,title:p.title,date:p.date})), format:v=>fmt('views',v),title:t('dash.fans') });
+    const filter = $('[data-hide-missing]',root);
+    const filterKey = 'xhs-hide-missing';
+    const accountPoints = list.map(p => ({y:p.followers,label:`#${p.no ?? ''}`,title:p.title,date:p.date}));
     const maxFans = Math.max(0,...list.flatMap(p=>[p.d1?.newFollowers,p.d2?.newFollowers]).filter(Number.isFinite));
     // D+1 or D+2 (remembered). A point is "with ads" when an ad ran before that stage's data cut;
     // For count metrics a square marks the estimated organic portion, when available.
     const drawCharts = (which) => {
+      const draw = (host, options) => {
+        const points = visiblePoints(options.points, filter.checked);
+        const hidden = filter.checked && points.length === 0;
+        host.closest('.card').hidden = hidden;
+        if (!hidden) metricChart(host, {...options, points});
+        return !hidden;
+      };
+      if (account) draw(account, { points:accountPoints, format:v=>fmt('views',v), title:t('dash.fans') });
       root.querySelectorAll('[data-chart-stage]').forEach((b) => {
         b.classList.toggle('is-active', b.dataset.chartStage === which);
         b.setAttribute('aria-pressed', String(b.dataset.chartStage === which));
@@ -359,7 +378,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
       const fans = points('newFollowers');
       const title = t('dash.newFans',{day});
       $('#fan-chart-title',root).textContent = title;
-      metricChart($('[data-chart="newFollowers"]',root), { points:fans, countMax:maxFans, format:v=>fmt('newFollowers',v), title, period:which, metric:'newFollowers', rows:list });
+      let anyVisible = draw($('[data-chart="newFollowers"]',root), { points:fans, countMax:maxFans, format:v=>fmt('newFollowers',v), title, period:which, metric:'newFollowers', rows:list });
       const ranking = $('[data-fan-ranking]',root);
       ranking.innerHTML = followerRanking(fans, ranking.querySelector('details')?.open);
       // D+2 has no fixed baseline: its reference is the median of the posts without ads by then.
@@ -368,17 +387,29 @@ export async function renderDashboard({ isCurrent, keepY }) {
         const imgRef = format === 'image' ? imageOverview(all, which).medians : null;
         const ref = (key) => (imgRef ? imgRef[key] : which === 'd1' ? baseline?.medians[key] ?? null : median(rows.filter((p) => !withAd(p)).map((p) => stage(p, 'd2')[key]).filter((v) => typeof v === 'number')));
         const refLabel = imgRef ? t('nf.chartRef') : which === 'd1' ? `V${baseline?.version ?? ''}` : t('dash.d2Median');
+        let groupVisible = false;
         for (const k of keys) {
-          metricChart($(`[data-chart-format="${format}"][data-chart="${k}"]`, root), { points: points(k, rows), period:which, metric:k, rows, baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
+          const visible = draw($(`[data-chart-format="${format}"][data-chart="${k}"]`, root), { points: points(k, rows), period:which, metric:k, rows, baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
+          if (visible) groupVisible = true;
         }
+        const heading = $(`[data-chart-heading="${format}"]`,root);
+        if (heading) heading.hidden = !groupVisible;
+        if (groupVisible) anyVisible = true;
       }
+      $('[data-chart-legend]',root).hidden = !anyVisible;
+      $('[data-chart-empty]',root).hidden = anyVisible;
     };
     let chartStage = 'd1';
     try {
+      filter.checked = localStorage.getItem(filterKey) === '1';
       chartStage = localStorage.getItem('xhs-chart-stage') === 'd2' ? 'd2' : 'd1';
     } catch {
       /* ignore */
     }
+    filter.addEventListener('change', () => {
+      try { localStorage.setItem(filterKey, filter.checked ? '1' : '0'); } catch { /* device storage may be blocked */ }
+      drawCharts(chartStage);
+    });
     drawCharts(chartStage);
     root.addEventListener('click', (e) => {
       const jump = e.target.closest('[data-show-period]');
@@ -390,7 +421,8 @@ export async function renderDashboard({ isCurrent, keepY }) {
       } catch {
         /* ignore */
       }
-      drawCharts(b.dataset.chartStage);
+      chartStage = b.dataset.chartStage;
+      drawCharts(chartStage);
       if (host) {
         host.querySelector('.chart-hit')?.focus({preventScroll:true});
         host.scrollIntoView({block:'center'});

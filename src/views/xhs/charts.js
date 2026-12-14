@@ -5,6 +5,11 @@ import { isVideo, isImage } from '../../xhs/note-format.js';
 import { t } from '../../i18n/index.js';
 import { esc } from '../../ui/dom.js';
 
+// Filter only the plotted series. Keep original post numbers and the ranking denominator.
+export function visiblePoints(points, hideMissing) {
+  return hideMissing ? points.filter(p => Number.isFinite(p.y) || Number.isFinite(p.y2)) : points;
+}
+
 // The combined dashboard must retain all charts, without mixing formats on one line.
 export function metricGroups(list) {
   return [

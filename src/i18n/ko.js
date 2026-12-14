@@ -1043,6 +1043,9 @@ export default {
 
   "nav.ocr": "스크린샷 인식",
 
+  "chart.hideMissing": "미기록 숨기기",
+  "chart.filterHint": "지표별로 값이 없는 게시물과 빈 그래프를 숨겨요. 0은 표시해요.",
+  "chart.emptyFilter": "이 시점에 표시할 지표가 없어요. 미기록 숨기기를 해제하면 입력할 항목을 볼 수 있어요.",
   "chart.unrecorded": "{day} 수치 미기록",
   "chart.reference": "{day} 기록 · {value}",
   "chart.recorded": "{day} 기록 {n}편",

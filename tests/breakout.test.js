@@ -1,5 +1,5 @@
 import { decision } from '../src/xhs/decisions.js';
-import { metricGroups, periodGap } from '../src/views/xhs/charts.js';
+import { metricGroups, periodGap, visiblePoints } from '../src/views/xhs/charts.js';
 import { expect, it } from 'vitest';
 import { accountHit, breakout, followUpState, learnHits } from '../src/xhs/breakout.js';
 import { normalizePoints, pointsTrend } from '../src/xhs/checkpoints.js';
@@ -97,4 +97,17 @@ it('labels another day as a reference without carrying it into the selected peri
 
 it('does not attribute a single alternative reading to an entire group', () => {
   expect(periodGap('d2','ctr',[{d1:{ctr:.14}},{}])).toMatchObject({count:1,value:null,id:undefined,cutoff:''});
+});
+
+it('filters missing values per series without renumbering or dropping recorded zeros', () => {
+  const points = [{label:'#1',y:0},{label:'#2',y:null},{label:'#3',y:4},{label:'#4',y:undefined}];
+  expect(visiblePoints(points,true)).toEqual([points[0],points[2]]);
+  expect(visiblePoints(points,false)).toHaveLength(4);
+  expect(visiblePoints([{y:null,y2:0}],true)).toHaveLength(1);
+});
+
+it('can hide a chart with no readings even if a different period has values', () => {
+  const points = [{y:null,other:8},{y:NaN},{y:undefined}];
+  expect(visiblePoints(points,true)).toEqual([]);
+  expect(visiblePoints(points,false)).toEqual(points);
 });
