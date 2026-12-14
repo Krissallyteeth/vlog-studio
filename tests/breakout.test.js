@@ -1,5 +1,5 @@
 import { decision } from '../src/xhs/decisions.js';
-import { metricGroups, periodGap, visiblePoints } from '../src/views/xhs/charts.js';
+import { chartMarker, metricGroups, periodGap, visiblePoints } from '../src/views/xhs/charts.js';
 import { expect, it } from 'vitest';
 import { accountHit, breakout, followUpState, learnHits } from '../src/xhs/breakout.js';
 import { normalizePoints, pointsTrend } from '../src/xhs/checkpoints.js';
@@ -110,4 +110,25 @@ it('can hide a chart with no readings even if a different period has values', ()
   const points = [{y:null,other:8},{y:NaN},{y:undefined}];
   expect(visiblePoints(points,true)).toEqual([]);
   expect(visiblePoints(points,false)).toEqual(points);
+});
+
+it('splits Korean markers and keeps Chinese markers solid with or without an ad ring', () => {
+  for (const admixed of [true,false]) {
+    const kr = chartMarker({shootRegion:'kr',admixed},10,20);
+    const cn = chartMarker({shootRegion:'cn',admixed},10,20);
+    for (const dot of [kr,cn]) {
+      expect(dot).toContain('chart-region-red');
+      expect(dot.includes('chart-dot-ad')).toBe(admixed);
+    }
+    expect(kr).toContain('chart-kr-lower');
+    expect(cn).not.toContain('chart-kr-lower');
+  }
+});
+
+it('keeps the original blue marker for mixed or unspecified locations', () => {
+  for (const shootRegion of ['other','',undefined]) {
+    const dot = chartMarker({shootRegion},0,0);
+    expect(dot).toContain('class="chart-dot"');
+    expect(dot).not.toContain('chart-kr-lower');
+  }
 });

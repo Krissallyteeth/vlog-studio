@@ -1054,7 +1054,8 @@ export default {
   "chart.noData": "暂无数据",
   "chart.vsBase": "对比基准",
   "chart.natural": "统计前无投放记录",
-  "chart.adMixed": "含推广（空心点）",
+  "chart.adMixed": "含推广（蓝色外圈）",
+  "chart.otherRegion": "其他、混合或未指定",
   "chart.baseline": "参考中位数",
 
   "dash.title": "XHS 表现看板",

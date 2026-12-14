@@ -1054,7 +1054,8 @@ export default {
   "chart.noData": "아직 데이터가 없어요",
   "chart.vsBase": "기준 대비",
   "chart.natural": "집계 전 광고 기록 없음",
-  "chart.adMixed": "광고 포함 (속 빈 점)",
+  "chart.adMixed": "광고 포함 (파란 테두리)",
+  "chart.otherRegion": "기타·혼합·미지정",
   "chart.baseline": "비교 기준 (중앙값)",
 
   "dash.title": "XHS 성과 대시보드",

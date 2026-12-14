@@ -340,7 +340,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
     const account = $('[data-chart="followers"]',root);
     const filter = $('[data-hide-missing]',root);
     const filterKey = 'xhs-hide-missing';
-    const accountPoints = list.map(p => ({y:p.followers,label:`#${p.no ?? ''}`,title:p.title,date:p.date}));
+    const accountPoints = list.map(p => ({y:p.followers, shootRegion:p.shootRegion, label:`#${p.no ?? ''}`,title:p.title,date:p.date}));
     const maxFans = Math.max(0,...list.flatMap(p=>[p.d1?.newFollowers,p.d2?.newFollowers]).filter(Number.isFinite));
     // D+1 or D+2 (remembered). A point is "with ads" when an ad ran before that stage's data cut;
     // For count metrics a square marks the estimated organic portion, when available.
@@ -373,7 +373,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
             note = which === 'd2' && Number.isFinite(y) && Number.isFinite(first)
               ? t('dash.fanChange',{first:fmt(key,first),delta:(y>first?'+':'')+fmt(key,y-first)}) : '';
           }
-          return { id:p.id, y, y2: ad && natural[key] ? w[natural[key]] : null, admixed: ad, label: `#${p.no ?? ''}`, title: p.title, date: p.date, note };
+          return { id:p.id, shootRegion:p.shootRegion, y, y2: ad && natural[key] ? w[natural[key]] : null, admixed: ad, label: `#${p.no ?? ''}`, title: p.title, date: p.date, note };
         });
       const fans = points('newFollowers');
       const title = t('dash.newFans',{day});

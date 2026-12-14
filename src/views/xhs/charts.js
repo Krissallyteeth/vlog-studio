@@ -21,11 +21,22 @@ export function metricGroups(list) {
 /*
  * Each point is one record in publishing order. Gaps in a series break its line.
  *  - series colour: reference palette slot 1 (blue), stepped for dark mode via CSS variables
- *  - natural posts: filled dots; ad-mixed posts: hollow rings (shape, not colour alone)
+ *  - the fill identifies the shooting region; a separate ring identifies ad-mixed posts
  *  - fixed median: dashed grey reference line, direct-labelled
  *  - optional second series `y2` (the natural part of a count, ad traffic taken out): square markers on the same axis
  *  - hover/focus: crosshair snaps to the nearest post, tooltip lists title, value, vs baseline
  */
+
+// Match the legend and plot without per-chart SVG gradient IDs.
+export function chartMarker({shootRegion, admixed}, x, y) {
+  const kr = shootRegion === 'kr';
+  const red = kr || shootRegion === 'cn';
+  return `<g transform="translate(${x} ${y})">
+    ${admixed ? '<circle class="chart-dot-ad" r="6.5"/>' : ''}
+    <circle class="chart-dot${red ? ' chart-region-red' : ''}" r="4.5"/>
+    ${kr ? '<path class="chart-kr-lower" d="M-4.5 0 A4.5 4.5 0 0 0 4.5 0 Z"/>' : ''}
+  </g>`;
+}
 
 // Another period is a labelled reference only. It must never become a chart point.
 export function periodGap(period, metric, rows) {
@@ -112,15 +123,7 @@ function draw(host) {
       ${hasEstimate ? `<path class="chart-line-2" d="${linePath(organicCount)}"/>` : ''}
       ${Number.isFinite(points[selected]?.y) ? `<circle fill="none" stroke="currentColor" cx="${x(selected)}" cy="${y(points[selected].y)}" r="8"/>` : ''}
       ${points.map((p,i) => Number.isFinite(p.y2) ? `<rect class="chart-dot-2" x="${x(i)-3.5}" y="${y(p.y2)-3.5}" width="7" height="7"/>` : '').join('')}
-      ${points
-        .map((p, i) =>
-          typeof p.y === 'number'
-            ? p.admixed
-              ? `<circle class="chart-dot-ad" cx="${x(i)}" cy="${y(p.y)}" r="4.5"/>`
-              : `<circle class="chart-dot" cx="${x(i)}" cy="${y(p.y)}" r="4"/>`
-            : '',
-        )
-        .join('')}
+      ${points.map((p,i) => Number.isFinite(p.y) ? chartMarker(p,x(i),y(p.y)) : '').join('')}
       <line class="chart-cross" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}" visibility="hidden"/>
       <rect class="chart-hit" x="${pad.l}" y="0" width="${W - pad.l - pad.r}" height="${H}" tabindex="0"/>
     </svg>
@@ -142,7 +145,9 @@ function draw(host) {
     name.textContent = p.title;
     const meta = document.createElement('span');
     meta.className = 'text-muted';
-    meta.textContent = [p.date, p.admixed ? t('xg.admixed') : '', typeof baseline === 'number' && typeof p.y === 'number' && baseline !== 0 ? `${t('chart.vsBase')} ${((p.y / baseline - 1) * 100).toFixed(0)}%` : ''].filter(Boolean).join(' · ');
+    const region = ['kr','cn','other'].includes(p.shootRegion) ? p.shootRegion : 'unset';
+    const ad = p.admixed ? t('xg.admixed') : p.admixed === false ? t('chart.natural') : '';
+    meta.textContent = [p.date, t('oi.region.'+region), ad, typeof baseline === 'number' && typeof p.y === 'number' && baseline !== 0 ? `${t('chart.vsBase')} ${((p.y / baseline - 1) * 100).toFixed(0)}%` : ''].filter(Boolean).join(' · ');
     tip.append(strong, name, meta);
     if (typeof p.y2 === 'number') {
       const nat = document.createElement('span');
@@ -198,5 +203,15 @@ function draw(host) {
   });
 }
 
-/** Legend shared by the charts: shape-coded, text in text colours. */
-export const chartLegend = ({baseline = true} = {}) => `<div class="chart-legend"><span><i class="lg-dot"></i>${esc(t('chart.natural'))}</span><span><i class="lg-ring"></i>${esc(t('chart.adMixed'))}</span><span><i class="lg-nat"></i>${esc(t('chart.naturalEst'))}</span>${baseline ? '<span><i class="lg-base"></i>'+esc(t('chart.baseline'))+'</span>' : ''}</div>`;
+function legendMarker(shootRegion, label, admixed = false) {
+  return `<span><svg width="16" height="16" aria-hidden="true">${chartMarker({shootRegion,admixed},8,8)}</svg>${esc(label)}</span>`;
+}
+
+export const chartLegend = ({baseline = true} = {}) => `<div class="chart-legend">
+  ${legendMarker('kr',t('oi.region.kr'))}
+  ${legendMarker('cn',t('oi.region.cn'))}
+  ${legendMarker('',t('chart.otherRegion'))}
+  ${legendMarker('',t('chart.adMixed'),true)}
+  <span><i class="lg-nat"></i>${esc(t('chart.naturalEst'))}</span>
+  ${baseline ? '<span><i class="lg-base"></i>'+esc(t('chart.baseline'))+'</span>' : ''}
+</div>`;

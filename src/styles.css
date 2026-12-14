@@ -772,13 +772,17 @@
     color: var(--danger);
   }
   /* Charts (reference palette slot 1 for the series; dark step below) */
-  .chart-host { @apply relative; --series-1: #2a78d6; }
-  .dark .chart-host { --series-1: #3987e5; }
+  .chart-host { @apply relative; }
+  .chart-host, .chart-legend { --series-1: #2a78d6; }
+  .dark .chart-host, .dark .chart-legend { --series-1: #3987e5; }
   .chart { @apply block max-w-full; overflow: visible; }
   .chart-grid { stroke: var(--line); stroke-width: 1; }
   .chart-tick { fill: var(--muted); font-size: 10.5px; }
   .chart-line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; }
-  .chart-dot { fill: var(--series-1); stroke: var(--surface); stroke-width: 2; }
+  .chart-dot { fill: var(--series-1); stroke: var(--surface); stroke-width: 2; paint-order: stroke; }
+  .chart-region-red { fill: #e6393e; }
+  .chart-kr-lower { fill: #1155b5; }
+  .dark .chart-kr-lower { fill: #478dff; }
   .chart-dot-ad { fill: var(--surface); stroke: var(--series-1); stroke-width: 2; }
   /* Estimated organic counts use square markers so they remain distinct without colour. */
   .chart-host { --series-2: #c2610f; }
@@ -800,9 +804,6 @@
   .chart-tip strong { @apply text-[14px] tabular-nums; }
   .chart-legend { @apply flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted; }
   .chart-legend span { @apply inline-flex items-center gap-1.5; }
-  .lg-dot, .lg-ring { @apply inline-block size-2.5 rounded-full; }
-  .lg-dot { background: #2a78d6; }
-  .lg-ring { border: 2px solid #2a78d6; }
   .lg-base { @apply inline-block h-0 w-4; border-top: 2px dashed var(--muted); }
   .section-step {
     @apply text-[16px] font-semibold;

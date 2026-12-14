@@ -1054,7 +1054,8 @@ export default {
   "chart.noData": "No data yet",
   "chart.vsBase": "vs base",
   "chart.natural": "No ad recorded before cutoff",
-  "chart.adMixed": "With ads (hollow)",
+  "chart.adMixed": "With ads (blue ring)",
+  "chart.otherRegion": "Other, mixed or unspecified",
   "chart.baseline": "Reference median",
 
   "dash.title": "XHS performance",
