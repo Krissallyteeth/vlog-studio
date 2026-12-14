@@ -1,5 +1,5 @@
 import { decision } from '../src/xhs/decisions.js';
-import { metricGroups } from '../src/views/xhs/charts.js';
+import { metricGroups, periodGap } from '../src/views/xhs/charts.js';
 import { expect, it } from 'vitest';
 import { accountHit, breakout, followUpState, learnHits } from '../src/xhs/breakout.js';
 import { normalizePoints, pointsTrend } from '../src/xhs/checkpoints.js';
@@ -84,4 +84,17 @@ it('keeps the original candidate and ad decision when account hits are locked', 
   expect(locked.hit).toBeNull();
   expect(locked.breakout).toBeTruthy();
   expect(locked.action).toBe(unlocked.action);
+});
+
+it('labels another day as a reference without carrying it into the selected period', () => {
+  const photo = {id:'photo',format:'image',date:'2025-01-31',d1:{ctr:.12,newFollowers:0},d2:{views:80}};
+  expect(periodGap('d2','ctr',[photo])).toMatchObject({other:'d1',value:.12,cutoff:'2025-02-02',id:'photo'});
+  expect(periodGap('d2','newFollowers',[photo])).toMatchObject({count:1,value:0});
+  expect(periodGap('d2','avgWatch',[photo])).toMatchObject({count:0,value:null});
+  expect(periodGap('d1','views',[photo])).toMatchObject({other:'d2',value:80,cutoff:'2025-02-01'});
+  expect(photo.d2).toEqual({views:80});
+});
+
+it('does not attribute a single alternative reading to an entire group', () => {
+  expect(periodGap('d2','ctr',[{d1:{ctr:.14}},{}])).toMatchObject({count:1,value:null,id:undefined,cutoff:''});
 });

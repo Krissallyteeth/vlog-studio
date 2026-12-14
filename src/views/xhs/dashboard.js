@@ -53,10 +53,11 @@ function followerRanking(points, expanded) {
       <span class="min-w-0 flex-1 break-words"><a class="link-btn" href="#/c/${encodeURIComponent(p.id)}">${esc(p.title || p.date || t('xg.untitled'))}</a>${paid}</span>
       <b class="shrink-0 tabular-nums">${esc(t('dash.rankFans', { n:fmt('newFollowers',p.y) }))}</b></li>`;
   });
-  const more = rows.slice(3);
+  const visible = 5;
+  const more = rows.slice(visible);
   return `<p class="text-[13px] font-semibold">${esc(t('dash.fanRanking'))}</p>
     <p class="text-[12px] text-muted">${esc(t('dash.rankCoverage', { n:ranked.length, total:points.length }))}</p>
-    <ul>${rows.slice(0,3).join('')}</ul>
+    <ul>${rows.slice(0,visible).join('')}</ul>
     ${more.length ? `<details class="mt-2"${expanded ? ' open' : ''}><summary class="cursor-pointer link-btn text-[12px]">${esc(t('dash.rankMore',{n:more.length}))}</summary><ul>${more.join('')}</ul></details>` : ''}`;
 }
 
@@ -273,18 +274,18 @@ export async function renderDashboard({ isCurrent, keepY }) {
           <div class="segmented segmented-2 !w-auto" role="group" aria-label="${esc(t('dash.stagePick'))}">${['d1','d2'].map(w => `<button type="button" class="seg px-3" data-chart-stage="${w}">${esc(t('dash.cut.'+w))}</button>`).join('')}</div></div>
         <div class="mt-2">${chartLegend({baseline:chartGroups.length > 0})}</div>
         <div class="mt-2 grid min-w-0 grid-cols-1 content-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-          ${chartGroups.map(({format, keys}) =>
-            (view === 'all' ? `<h3 class="col-span-full font-semibold">${esc(t('nf.'+format))}</h3>` : '') +
-            keys.map(k => chartCard(format,k)).join('')).join('')}
           <section class="card col-span-full min-w-0"><h3 id="fan-chart-title" class="text-[14px] font-semibold"></h3>
             <div class="mt-2 grid items-start gap-4 md:grid-cols-2">
               <div class="min-w-0" data-chart="newFollowers"></div>
               <div class="min-w-0" data-fan-ranking aria-live="polite"></div>
             </div></section>
+          ${withFans.length ? `<details class="card col-span-full min-w-0"><summary class="cursor-pointer text-[14px] font-semibold">${esc(t('dash.fans'))} · ${esc(t('dash.fanLast',{n:fmt('views',withFans.at(-1).followers),date:withFans.at(-1).date}))}</summary>
+            <div class="mt-2" data-chart="followers"></div></details>` : ''}
+          ${chartGroups.map(({format, keys}) =>
+            (view === 'all' ? `<h3 class="col-span-full font-semibold">${esc(t('nf.'+format))}</h3>` : '') +
+            keys.map(k => chartCard(format,k)).join('')).join('')}
         </div>
       </section>
-      ${withFans.length ? `<details class="card mt-3"><summary class="cursor-pointer text-[14px] font-semibold">${esc(t('dash.fans'))} · ${esc(t('dash.fanLast',{n:fmt('views',withFans.at(-1).followers),date:withFans.at(-1).date}))}</summary>
-        <div class="mt-2" data-chart="followers"></div></details>` : ''}
 
       <!-- ③ The details: tabs for the video track; the 图文 view shows its latest posts and ad decisions. -->
       ${
@@ -358,7 +359,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
       const fans = points('newFollowers');
       const title = t('dash.newFans',{day});
       $('#fan-chart-title',root).textContent = title;
-      metricChart($('[data-chart="newFollowers"]',root), { points:fans, countMax:maxFans, format:v=>fmt('newFollowers',v), title });
+      metricChart($('[data-chart="newFollowers"]',root), { points:fans, countMax:maxFans, format:v=>fmt('newFollowers',v), title, period:which, metric:'newFollowers', rows:list });
       const ranking = $('[data-fan-ranking]',root);
       ranking.innerHTML = followerRanking(fans, ranking.querySelector('details')?.open);
       // D+2 has no fixed baseline: its reference is the median of the posts without ads by then.
@@ -368,7 +369,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
         const ref = (key) => (imgRef ? imgRef[key] : which === 'd1' ? baseline?.medians[key] ?? null : median(rows.filter((p) => !withAd(p)).map((p) => stage(p, 'd2')[key]).filter((v) => typeof v === 'number')));
         const refLabel = imgRef ? t('nf.chartRef') : which === 'd1' ? `V${baseline?.version ?? ''}` : t('dash.d2Median');
         for (const k of keys) {
-          metricChart($(`[data-chart-format="${format}"][data-chart="${k}"]`, root), { points: points(k, rows), baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
+          metricChart($(`[data-chart-format="${format}"][data-chart="${k}"]`, root), { points: points(k, rows), period:which, metric:k, rows, baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
         }
       }
     };
@@ -380,14 +381,20 @@ export async function renderDashboard({ isCurrent, keepY }) {
     }
     drawCharts(chartStage);
     root.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-chart-stage]');
+      const jump = e.target.closest('[data-show-period]');
+      const b = jump ? root.querySelector(`[data-chart-stage="${jump.dataset.showPeriod}"]`) : e.target.closest('[data-chart-stage]');
       if (!b) return;
+      const host = jump?.closest('[data-chart]');
       try {
         localStorage.setItem('xhs-chart-stage', b.dataset.chartStage);
       } catch {
         /* ignore */
       }
       drawCharts(b.dataset.chartStage);
+      if (host) {
+        host.querySelector('.chart-hit')?.focus({preventScroll:true});
+        host.scrollIntoView({block:'center'});
+      }
     });
   }
   if (!empty) analysis.bind(root);

@@ -1043,6 +1043,11 @@ export default {
 
   "nav.ocr": "Screenshot OCR",
 
+  "chart.unrecorded": "No {day} reading recorded",
+  "chart.reference": "{day} reading · {value}",
+  "chart.recorded": "{day} records · {n} posts",
+  "chart.switch": "Switch to {day}",
+  "chart.enter": "Add {day} data",
   "chart.noData": "No data yet",
   "chart.vsBase": "vs base",
   "chart.natural": "No ad recorded before cutoff",

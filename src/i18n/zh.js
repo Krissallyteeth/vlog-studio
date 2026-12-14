@@ -1043,6 +1043,11 @@ export default {
 
   "nav.ocr": "截图识别",
 
+  "chart.unrecorded": "{day} 此项未记录",
+  "chart.reference": "{day} 记录 · {value}",
+  "chart.recorded": "{day} 已记录 {n} 篇",
+  "chart.switch": "切换至 {day}",
+  "chart.enter": "录入 {day} 数据",
   "chart.noData": "暂无数据",
   "chart.vsBase": "对比基准",
   "chart.natural": "统计前无投放记录",

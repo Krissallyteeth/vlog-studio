@@ -1043,6 +1043,11 @@ export default {
 
   "nav.ocr": "스크린샷 인식",
 
+  "chart.unrecorded": "{day} 수치 미기록",
+  "chart.reference": "{day} 기록 · {value}",
+  "chart.recorded": "{day} 기록 {n}편",
+  "chart.switch": "{day}로 전환",
+  "chart.enter": "{day} 입력",
   "chart.noData": "아직 데이터가 없어요",
   "chart.vsBase": "기준 대비",
   "chart.natural": "집계 전 광고 기록 없음",

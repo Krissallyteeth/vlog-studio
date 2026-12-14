@@ -1,3 +1,6 @@
+import { stage } from '../../xhs/stats.js';
+import { fmt } from '../../xhs/format.js';
+import { addDays } from '../../lib/dates.js';
 import { isVideo, isImage } from '../../xhs/note-format.js';
 import { t } from '../../i18n/index.js';
 import { esc } from '../../ui/dom.js';
@@ -19,9 +22,32 @@ export function metricGroups(list) {
  *  - hover/focus: crosshair snaps to the nearest post, tooltip lists title, value, vs baseline
  */
 
-export function metricChart(host, { points, baseline = null, baselineLabel = '', format, height = 190, title = '', countMax, selected, onSelect }) {
+// Another period is a labelled reference only. It must never become a chart point.
+export function periodGap(period, metric, rows) {
+  const other = period === 'd1' ? 'd2' : 'd1';
+  const recorded = rows.map(post => stage(post,other)[metric]).filter(Number.isFinite);
+  const single = rows.length === 1 ? rows[0] : null;
+  return { other, count:recorded.length, value:single ? recorded[0] ?? null : null,
+    cutoff:single?.date ? addDays(single.date,period === 'd1' ? 1 : 2) : '', id:single?.id };
+}
+
+function gapHtml({period, metric, rows}) {
+  const {other,count,value,cutoff,id} = periodGap(period,metric,rows);
+  const day = period === 'd1' ? 'D+1' : 'D+2';
+  const alt = period === 'd1' ? 'D+2' : 'D+1';
+  const ref = value != null ? t('chart.reference',{day:alt,value:fmt(metric,value)}) : t('chart.recorded',{day:alt,n:count});
+  return `<div class="grid justify-items-center gap-2 py-4 text-center text-[13px] sm:py-8">
+    <p class="text-muted">${esc(t('chart.unrecorded',{day}))}${cutoff && metric !== 'views' ? ' · '+esc(cutoff)+' 00:00' : ''}</p>
+    ${count ? `<p class="text-[16px] font-semibold">${esc(ref)}</p>` : ''}
+    <div class="flex flex-wrap justify-center gap-4">
+      ${count ? `<button type="button" class="link-btn" data-show-period="${other}">${esc(t('chart.switch',{day:alt}))}</button>` : ''}
+      ${id ? `<a class="link-btn" href="#/ocr/${encodeURIComponent(id)}/${period}">${esc(t('chart.enter',{day}))}</a>` : ''}
+    </div></div>`;
+}
+
+export function metricChart(host, { points, baseline = null, baselineLabel = '', format, height = 190, title = '', countMax, selected, onSelect, period, metric, rows }) {
   host.classList.add('chart-host');
-  host._chart = { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect };
+  host._chart = { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect, period, metric, rows };
   if (!host._observer && typeof ResizeObserver !== 'undefined') {
     host._observer = new ResizeObserver(() => draw(host));
     host._observer.observe(host);
@@ -36,7 +62,7 @@ function draw(host) {
   const pad = { l: 46, r: 14, t: 14, b: 24 };
   const vals = points.flatMap((p) => [p.y, p.y2]).filter((v) => typeof v === 'number');
   if (!vals.length) {
-    host.innerHTML = `<p class="py-3 text-center text-[13px] text-muted sm:py-10">${esc(t('chart.noData'))}</p>`;
+    host.innerHTML = host._chart.period ? gapHtml(host._chart) : `<p class="py-3 text-center text-[13px] text-muted sm:py-10">${esc(t('chart.noData'))}</p>`;
     return;
   }
   let lo = Math.min(...vals, baseline ?? Infinity);
