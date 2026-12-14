@@ -24,7 +24,7 @@ export function checkpointUploadHtml() {
     '<h4 class="font-semibold">'+say('br.photoTitle')+'</h4><select class="input" name="day" aria-label="'+say('ocr.stage')+'"></select>'+
     '<div data-drop tabindex="0" class="grid gap-2 rounded-lg border-2 border-dashed border-line p-4"><p class="text-sm">'+say('ocr.pickHint')+'</p><label class="btn btn-secondary w-fit">'+say('ocr.pick')+'<input class="sr-only" type="file" name="captures" accept="image/*" multiple></label><div data-thumbs class="flex flex-wrap gap-2"></div></div>'+
     '<button class="btn btn-secondary w-fit" data-read type="button" disabled>'+say('ocr.run')+'</button><p data-status role="status" class="text-sm"></p>'+
-    '<div data-review hidden><p class="mb-2 text-sm">'+say('br.photoReview')+'</p><div class="grid gap-2">'+review('cutoff')+review('live')+
+    '<div data-review hidden><p class="mb-2 text-sm">'+say('br.photoReview')+' '+say('pc.attachHint')+'</p><div class="grid gap-2">'+review('cutoff')+review('live')+
     '<label class="field"><span class="field-label">'+say('br.note')+'</span><textarea class="input" name="note" maxlength="4500"></textarea></label></div>'+
     '<button class="btn btn-primary mt-2" type="submit">'+say('common.save')+'</button></div>'+
     '<details data-gallery><summary class="link-btn cursor-pointer">'+say('br.savedPhotos')+'</summary><div class="mt-2 flex flex-wrap gap-2" data-saved></div></details></form>';
@@ -139,7 +139,12 @@ export function bindCheckpointUpload(root, post, captureDay) {
       }
       records.push({...point,...previous, values:{...previous?.values,...values}});
     }
-    if (!records.length) { status.textContent=t('br.invalid'); return; }
+    // Attach photos to an existing day without asking for the same readings again.
+    if (!records.length) {
+      const existing = normalizePoints(post.checkpoints).find(p => p.at.slice(0,10) === date);
+      if (!existing) { status.textContent=t('br.invalid'); return; }
+      records.push(existing);
+    }
     const primary = records[0];
     if (el.note.value && !primary.note.includes(el.note.value)) primary.note=[primary.note,el.note.value].filter(Boolean).join('\n');
     busy=true; draw();

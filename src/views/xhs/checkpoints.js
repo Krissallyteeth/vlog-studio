@@ -24,7 +24,7 @@ export function checkpointHtml(post, choice) {
     const deltas = Object.entries(trend.delta).map(([k,n]) => metric(k)+' '+(n>0?'+':'')+n);
     return '<p class="text-[13px]">'+say(kind)+' · '+esc(trend.from.replace('T',' '))+' → '+esc(trend.to.replace('T',' '))+' · '+deltas.join(' · ')+' · '+say(trend.clean?'noAd':'uncertain')+'</p>';
   }).join('');
-  return `<details class="mt-3 rounded-[12px] border border-line p-3" id="post-checkpoints" ${choice.breakout || points.length ? 'open' : ''}>
+  return `<details class="mt-3 rounded-[12px] border border-line p-3" id="post-checkpoints" ${choice.hit || choice.breakout || points.length ? 'open' : ''}>
     <summary class="cursor-pointer font-semibold">${say('title')}</summary><p class="my-2 text-[13px] text-muted">${say('help')}</p>${trends}<ul class="text-[13px]">${history}</ul>
     ${checkpointUploadHtml()}
     <details class="mt-2" data-point-editor><summary class="link-btn cursor-pointer">${say('add')}</summary>

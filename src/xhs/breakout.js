@@ -1,6 +1,7 @@
 import { windowOf, comparable } from './growth.js';
-import { noteFormat } from './note-format.js';
-import { pointsTrend } from './checkpoints.js';
+import { addDays, isValidDate } from '../lib/dates.js';
+import { FORMATS, isValidRecord, noteFormat } from './note-format.js';
+import { checkpointDays, dayValues, pointsTrend } from './checkpoints.js';
 import { median } from './stats.js';
 
 const eligible = (p, stage) => p[stage]?.views > 0 && Number.isFinite(p[stage]?.newFollowers);
@@ -48,4 +49,51 @@ export function followUpState(post, today) {
   const initial = post.d1;
   if (!(initial?.views > 0 && initial?.newFollowers > 0)) return 'observe';
   return recent.delta.newFollowers / recent.delta.views >= initial.newFollowers / initial.views ? 'growing' : 'review';
+}
+
+// Historical achievement uses only earlier posts. Live ranks include later posts and ties.
+// Totals can include ads. These badges never change the advertising decision.
+export const HIT_MIN = 5;
+const hitDays = [2, ...checkpointDays];
+function reading(p, day) {
+  if (!isValidRecord(p) || !isValidDate(p.date)) return null;
+  const r = day === 2 ? p.d2 : dayValues(p, addDays(p.date,day));
+  return r?.views > 0 && Number.isFinite(r.views) && Number.isFinite(r.newFollowers)
+    ? { date:p.date, views:r.views, fans:r.newFollowers } : null;
+}
+
+function limits(rows) {
+  // Nearest rank P90 requires beating the maximum for samples of 5–9.
+  return { n:rows.length, views:p90(rows.map(r=>r.views)), fans:p90(rows.map(r=>r.fans)) };
+}
+
+export function accountHit(post, posts) {
+  for (const day of hitDays) {
+    const current = reading(post, day);
+    if (!current) continue;
+    const others = posts.filter(p => p.id !== post.id && noteFormat(p) === noteFormat(post))
+      .map(p => reading(p,day)).filter(Boolean);
+    const prior = others.filter(r => r.date < post.date);
+    if (prior.length < HIT_MIN) continue;
+    const basis = limits(prior);
+    if (current.views <= basis.views || current.fans <= basis.fans) continue;
+    const rank = key => 1 + others.filter(r => r[key] > current[key]).length;
+    return { ...basis, day, total:others.length+1, viewRank:rank('views'), fanRank:rank('fans'),
+      actualViews:current.views, actualFans:current.fans };
+  }
+  return null;
+}
+
+export function learnHits(posts) {
+  const groups = [];
+  let n = 0;
+  for (const format of FORMATS) {
+    const same = posts.filter(p => noteFormat(p) === format);
+    for (const day of hitDays) {
+      const rows = same.map(p => reading(p,day)).filter(Boolean);
+      n = Math.max(n,rows.length);
+      if (rows.length >= HIT_MIN) groups.push({format, day, ...limits(rows)});
+    }
+  }
+  return { area:'hits', need:HIT_MIN, n, groups, status:groups.length ? 'active' : 'learning' };
 }

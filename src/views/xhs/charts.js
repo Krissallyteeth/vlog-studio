@@ -1,5 +1,14 @@
+import { isVideo, isImage } from '../../xhs/note-format.js';
 import { t } from '../../i18n/index.js';
 import { esc } from '../../ui/dom.js';
+
+// The combined dashboard must retain all charts, without mixing formats on one line.
+export function metricGroups(list) {
+  return [
+    { format:'video', rows:list.filter(isVideo), keys:['views','ctr','exit2s','retain5s','avgWatchRatio','completion'] },
+    { format:'image', rows:list.filter(isImage), keys:['views','ctr','retain5s','avgWatch','interactionRate'] },
+  ].filter(group => group.rows.length);
+}
 
 /*
  * Each point is one record in publishing order. Gaps in a series break its line.

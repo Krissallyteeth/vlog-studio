@@ -13,7 +13,8 @@ import { MIN_COMPARE, isImage, isValidRecord } from '../../xhs/note-format.js';
 import { writeTrial } from '../../xhs/db.js';
 import { notifyChanged } from '../../xhs/store.js';
 import { checkpointDue } from '../../xhs/post-comparison.js';
-import { breakout, trackCheckpoints } from '../../xhs/breakout.js';
+import { checkpointDays, dayValues } from '../../xhs/checkpoints.js';
+import { accountHit, breakout, trackCheckpoints } from '../../xhs/breakout.js';
 
 
 const text = (key, vars) => esc(t(key, vars));
@@ -102,16 +103,31 @@ function trialHtml(trial, posts, projects, model) {
  * The dashboard's top cards, following its [전체 | 영상 | 图文] view: 图文 shows the 图文 ad decisions
  * and a suggestion for the next 图文 (from my earlier 图文); 영상 and 전체 keep the video track's.
  */
-export function dashboardTasks(posts, projects, trials, baseline, model, today, view = 'video', settings, choices) {
+export function dashboardTasks(posts, projects, trials, baseline, model, today, view = 'video', settings, choices, shotKeys = []) {
   const format = view === 'image' ? 'image' : 'video';
   const ads = todayAds(posts, baseline, model, today, settings, choices).filter((r) => view === 'all' || isImage(r.post) === (format === 'image'));
   const late = posts.filter(p=>view === 'all' || isImage(p) === (format === 'image')).flatMap(p=>{
-    const candidate = choices ? choices.get(p.id)?.breakout : breakout(p,posts);
-    const due = checkpointDue(p,today,trackCheckpoints(p,posts,candidate));
-    if (!due) return [];
-    const vars = {stage:due.stage,title:p.title,date:due.date};
-    return [due.upcoming ? '<p class="text-[13px]">'+text('pc.due.next',vars)+'</p>'
-      : '<p><a class="link-btn text-[14px]" href="'+postUrl(p.id)+'/checkpoints/d'+due.stage.slice(2)+'">'+text('pc.due.'+due.missing,vars)+'</a></p>'];
+    const choice = choices?.get(p.id);
+    const candidate = choice ? choice.breakout : breakout(p,posts);
+    const hit = choice ? choice.hit : !model?.hits?.locked && accountHit(p,posts);
+    const due = checkpointDue(p,today,!!hit || trackCheckpoints(p,posts,candidate));
+    const day = checkpointDays.find(d => addDays(p.date,d) === today);
+    const lines = [];
+    if (day) {
+      const data = dayValues(p,today);
+      if (Number.isFinite(data.views) && Number.isFinite(data.newFollowers)) {
+        const stage = 'D+'+day;
+        const n = shotKeys.filter(key => key.startsWith(p.id+'/'+stage+'/')).length;
+        lines.push(`<p class="text-[13px]">${text('pc.saved',{stage,title:p.title,views:fmt('views',data.views),fans:fmt('newFollowers',data.newFollowers)})}<br>
+          <a class="link-btn" href="${postUrl(p.id)}/checkpoints/d${day}">${text(n ? 'pc.photos' : 'pc.attach',{stage,n})}</a></p>`);
+      }
+    }
+    if (due) {
+      const vars = {stage:due.stage,title:p.title,date:due.date};
+      lines.push(due.upcoming ? '<p class="text-[13px]">'+text('pc.due.next',vars)+'</p>'
+        : '<p><a class="link-btn text-[14px]" href="'+postUrl(p.id)+'/checkpoints/d'+due.stage.slice(2)+'">'+text('pc.due.'+due.missing,vars)+'</a></p>');
+    }
+    return lines;
   }).join('');
   const due = posts.filter((p) => (view === 'all' || isImage(p) === (format === 'image')) && p.date && p.date < today && addDays(p.date,7) >= today)
     .map((p) => ({ p, key: p.d1?.views == null ? 'd1' : p.d2?.views == null && addDays(p.date,2) <= today ? 'd2' : null }))

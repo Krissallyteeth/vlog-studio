@@ -64,6 +64,7 @@ const queued = (store, id) => KIND[store] && !(store === 'meta' && isLocalKey(id
 const entry = (store, id, deleted, at) => ({ key: `${KIND[store]}:${id}`, kind: KIND[store], id, deleted, at });
 
 export const getAll = (store) => run(store, 'readonly', (s) => s.getAll());
+export const listShotKeys = () => run('shots', 'readonly', (s) => s.getAllKeys());
 export const getOne = (store, id) => run(store, 'readonly', (s) => s.get(id));
 
 // Store a checkpoint and its device-only images together, or leave both untouched.

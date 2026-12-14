@@ -1,3 +1,4 @@
+import { learnHits, HIT_MIN } from './breakout.js';
 import { natural } from './review.js';
 import { adviceRecord } from './ad-advice.js';
 import { estimateAccuracy, followOrders } from './ad-sim.js';
@@ -38,8 +39,8 @@ export { applies, calibrate, recentMedian } from './learn-apply.js';
  *            the D+1 click rate → shown, and added to the search-evidence brief for Claude.
  */
 
-export const AREAS = ['funnel', 'edit', 'ads', 'advice', 'factors', 'baseline', 'titles'];
-export const NEED = { funnel: 8, edit: 3, ads: 3, advice: 5, factors: 10, baseline: 11, titles: 10 };
+export const AREAS = ['funnel', 'edit', 'ads', 'advice', 'factors', 'baseline', 'titles', 'hits'];
+export const NEED = { funnel: 8, edit: 3, ads: 3, advice: 5, factors: 10, baseline: 11, titles: 10, hits: HIT_MIN };
 const SHRINK = { funnel: 10 }; // weight of my data = n / (n + SHRINK)
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -134,9 +135,9 @@ export function learnAds(posts) {
 }
 
 /** Everything learned, with the user's locks ({ locked: { funnel: true } }). */
-export function learnModel(posts, baseline, state = {}, { experiments = [], trials = [] } = {}) {
+export function learnModel(posts, baseline, state = {}, { experiments = [], trials = [], accountPosts = posts } = {}) {
   const locked = state?.locked ?? {};
-  const m = { funnel: learnFunnel(posts), edit: learnEdit(posts, trials), ads: learnAds(posts), advice: learnAdvice(posts, baseline), factors: learnFactors(posts, { experiments }), baseline: learnBaseline(posts, baseline), titles: learnTitles(posts), locked };
+  const m = { funnel: learnFunnel(posts), edit: learnEdit(posts, trials), ads: learnAds(posts), advice: learnAdvice(posts, baseline), factors: learnFactors(posts, { experiments }), baseline: learnBaseline(posts, baseline), titles: learnTitles(posts), hits: learnHits(accountPosts), locked };
   for (const a of AREAS) m[a].locked = locked[a] === true;
   return m;
 }
@@ -150,6 +151,7 @@ export function signature(model) {
     advice: model.advice.status === 'active' ? Object.entries(model.advice.weights).sort().map(([k, v]) => `${k}:${Math.round(v * 4) / 4}`).join(',') : '',
     factors: model.factors.status === 'active' ? model.factors.results.slice(0, 2).map((r) => `${r.factor}/${r.outcome}/${r.best.level}`).join(',') : '',
     baseline: model.baseline.status === 'active' ? model.baseline.shifted.join(',') : '',
+    hits: model.hits.groups.map(g => [g.format,g.day,g.n,g.views,g.fans].join('/')).join(','),
     titles: model.titles.status === 'active' ? model.titles.traits.slice(0, 2).map((x) => `${x.key}:${x.effect >= 0 ? '+' : '-'}`).join(',') : '',
   };
 }

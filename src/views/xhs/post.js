@@ -28,7 +28,7 @@ import { noteMetaHtml } from './note-meta.js';
 import { bindFunnel, funnelHtml } from './funnel.js';
 import { adSimHtml, bindAdSim } from './ad-sim.js';
 import { bindQuotes, quotesHtml } from './ad-quote.js';
-import { screenModel } from './learning.js';
+import { loadLearning, screenModel } from './learning.js';
 import { SPONSOR_TYPES } from '../../xhs/type-table.js';
 import { regionOptions } from './operating-insights.js';
 import { relativeNote, xhsPage } from './shell.js';
@@ -126,7 +126,8 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
   const model = image ? null : await screenModel(posts, baseline);
   const imgRef = image ? imageMedians(posts, post, 'd1') : null;
   const logs = await listDecisions();
-  const choice = decision(post, posts, baseline, { model, settings: settings.adPolicy });
+  const choiceModel = image ? { hits:{locked:(await loadLearning()).locked.hits} } : model;
+  const choice = decision(post, posts, baseline, { model:choiceModel, settings:settings.adPolicy });
   const growth = growthReport(post, posts);
   const report = analysePost(post, posts, baseline);
   // The funnel step to fix first, against my own records; plus what this post's ads showed.

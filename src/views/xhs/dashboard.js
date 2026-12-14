@@ -2,7 +2,7 @@ import { listDecisions } from '../../xhs/db.js';
 import { learningBrief, trackingHtml } from './outcomes.js';
 import { weeklyHtml } from './review.js';
 import { listProjects } from '../../data/repo.js';
-import { listTrials } from '../../xhs/db.js';
+import { listTrials, listShotKeys } from '../../xhs/db.js';
 import { chinaDay, decision, orderFacts } from '../../xhs/decisions.js';
 import { comparisonSection } from './post-comparison.js';
 import { budgetHtml, bindBudget, groupHtml, actionLabel } from './decisions.js';
@@ -16,7 +16,7 @@ import { fmt, signedPct, won, yuan } from '../../xhs/format.js';
 import { METRIC } from '../../xhs/metrics.js';
 import { BASELINE_SIZE, adTotals, buildBaseline, criteria, judge, median, medians, ordered, relDiff, stage, validPosts } from '../../xhs/stats.js';
 import { activeBaseline, addBaseline, getBaselines, getSettings, listIncome, listPosts, onXhsChange } from '../../xhs/store.js';
-import { chartLegend, metricChart } from './charts.js';
+import { chartLegend, metricChart, metricGroups } from './charts.js';
 import { relativeNote, xhsPage } from './shell.js';
 import { adAnalysisSection } from './ads.js';
 import { insightList } from './insight-text.js';
@@ -36,16 +36,6 @@ import { imageMedians } from '../../xhs/format-compare.js';
 import { imageOverview } from '../../xhs/image-stats.js';
 import { bindFormatPicker, formatPickerHtml, formatView } from './format-view.js';
 
-const CHARTS = [
-  { key: 'views' },
-  { key: 'ctr' },
-  { key: 'exit2s' },
-  { key: 'retain5s' },
-  { key: 'avgWatchRatio' },
-  { key: 'completion' },
-];
-// 图文 charts: the watch metrics a 图文 has (slideshow playback), no 2-second exit or watch ratio.
-const IMAGE_CHARTS = ['views', 'ctr', 'retain5s', 'avgWatch', 'interactionRate'];
 const VIDEO_RECENT = ['views', 'ctr', 'exit2s', 'retain5s', 'completion'];
 const IMAGE_RECENT = ['views', 'ctr', 'retain5s', 'interactionRate', 'favorites'];
 const CF = { good: 'cf-good', mid: 'cf-mid', bad: 'cf-bad' };
@@ -71,7 +61,7 @@ function followerRanking(points, expanded) {
 }
 
 export async function renderDashboard({ isCurrent, keepY }) {
-  const [all, income, baseline, settings, learning, projects, trials] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials()]);
+  const [all, income, baseline, settings, learning, projects, trials, shotKeys] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials(), listShotKeys()]);
   // Three views (switch shown once a 图文 exists): 영상 = the video track (every analysis built on
   // the fixed baseline), 图文 = 图文 against earlier 图文, 전체 = account totals and the two formats
   // side by side. Totals (posts, followers, ad money) follow the chosen view.
@@ -79,7 +69,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const posts = all.filter(isVideo);
   const imgs = all.filter(isImage);
   const shown = view === 'all' ? all : view === 'image' ? imgs : posts;
-  const model = learnModel(posts, baseline, learning, { experiments: settings.experiments, trials });
+  const model = learnModel(posts, baseline, learning, { experiments: settings.experiments, trials, accountPosts: all });
   const decisions = await listDecisions();
   const learnLog = all.length ? await updateLearningLog(model, learning) : learning.log;
   if (!isCurrent()) return null;
@@ -180,7 +170,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const today = chinaDay();
   const orders = orderFacts(all);
   const choices = new Map(all.map(post => [post.id, decision(post, all, baseline, { today, model, settings:settings.adPolicy, orders })]));
-  const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, today, view, settings.adPolicy, choices);
+  const tasks = dashboardTasks(ordered(all), projects, trials, baseline, model, today, view, settings.adPolicy, choices, shotKeys);
   const comparison = comparisonSection(shown, choices, !model.factors.locked);
   const grouped = (view === 'all' ? [posts,imgs] : [shown]).map(group => {
     if (group.filter(p=>Number.isFinite(p.d2?.views)).length < 2) return '';
@@ -214,10 +204,8 @@ export async function renderDashboard({ isCurrent, keepY }) {
     ],
     all: () => [kpi(t('dash.k.posts'), String(all.length), t('nf.k.split', { video: posts.length, image: imgs.length })), followersKpi, adsKpi, cashKpi],
   };
-  // Charts of the chosen view. 전체 has only the account charts (followers), since a 图文 and a
-  // video point on one line of 封面点击率 would not mean the same thing.
-  const chartKeys = view === 'video' ? CHARTS.map((c) => c.key) : view === 'image' ? IMAGE_CHARTS : [];
-  const chartCard = (k) => `<section class="card"><h3 class="text-[14px] font-semibold">${esc(METRIC[k].zh)} <span class="font-normal text-muted">${esc(t(`m.${k}`))}${METRIC[k].dir < 0 ? ` · ${esc(t('dash.lowerBetter'))}` : ''}</span></h3><div class="mt-2" data-chart="${k}"></div></section>`;
+  const chartGroups = metricGroups(list);
+  const chartCard = (format, k) => `<section class="card"><h3 class="text-[14px] font-semibold">${esc(METRIC[k].zh)} <span class="font-normal text-muted">${esc(t(`m.${k}`))}${METRIC[k].dir < 0 ? ` · ${esc(t('dash.lowerBetter'))}` : ''}</span></h3><div class="mt-2" data-chart-format="${format}" data-chart="${k}"></div></section>`;
   // Latest five of the view. Colours: a video against the fixed baseline, a 图文 against the 图文
   // posted before it (from two of them), and none in 전체 for a 图文.
   const recentCard = () => {
@@ -283,9 +271,11 @@ export async function renderDashboard({ isCurrent, keepY }) {
       <section class="mt-4" aria-labelledby="chart-period">
         <div class="flex flex-wrap items-center justify-between gap-2"><h2 id="chart-period" class="font-semibold"></h2>
           <div class="segmented segmented-2 !w-auto" role="group" aria-label="${esc(t('dash.stagePick'))}">${['d1','d2'].map(w => `<button type="button" class="seg px-3" data-chart-stage="${w}">${esc(t('dash.cut.'+w))}</button>`).join('')}</div></div>
-        <div class="mt-2">${chartLegend({baseline:chartKeys.length > 0})}</div>
+        <div class="mt-2">${chartLegend({baseline:chartGroups.length > 0})}</div>
         <div class="mt-2 grid min-w-0 grid-cols-1 content-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-          ${chartKeys.map(chartCard).join('')}
+          ${chartGroups.map(({format, keys}) =>
+            (view === 'all' ? `<h3 class="col-span-full font-semibold">${esc(t('nf.'+format))}</h3>` : '') +
+            keys.map(k => chartCard(format,k)).join('')).join('')}
           <section class="card col-span-full min-w-0"><h3 id="fan-chart-title" class="text-[14px] font-semibold"></h3>
             <div class="mt-2 grid items-start gap-4 md:grid-cols-2">
               <div class="min-w-0" data-chart="newFollowers"></div>
@@ -352,8 +342,8 @@ export async function renderDashboard({ isCurrent, keepY }) {
       const win = new Map(list.map((p) => [p.id, adInWindow(p, which)]));
       const withAd = (p) => win.get(p.id).any || p.validity === '광고혼입';
       const natural = { views: 'naturalViews', newFollowers: 'naturalFollowers' };
-      const points = (key) =>
-        list.map((p) => {
+      const points = (key, rows = list) =>
+        rows.map((p) => {
           const w = win.get(p.id);
           const ad = withAd(p);
           const y = stage(p, which)[key];
@@ -373,11 +363,13 @@ export async function renderDashboard({ isCurrent, keepY }) {
       ranking.innerHTML = followerRanking(fans, ranking.querySelector('details')?.open);
       // D+2 has no fixed baseline: its reference is the median of the posts without ads by then.
       // A 图文 never has the video baseline: the median of my valid 图文 without ads (from two).
-      const imgRef = view === 'image' ? imageOverview(all, which).medians : null;
-      const ref = (key) => (imgRef ? imgRef[key] : which === 'd1' ? baseline?.medians[key] ?? null : median(list.filter((p) => !withAd(p)).map((p) => stage(p, 'd2')[key]).filter((v) => typeof v === 'number')));
-      const refLabel = imgRef ? t('nf.chartRef') : which === 'd1' ? `V${baseline?.version ?? ''}` : t('dash.d2Median');
-      for (const k of chartKeys) {
-        metricChart($(`[data-chart="${k}"]`, root), { points: points(k), baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
+      for (const { format, rows, keys } of chartGroups) {
+        const imgRef = format === 'image' ? imageOverview(all, which).medians : null;
+        const ref = (key) => (imgRef ? imgRef[key] : which === 'd1' ? baseline?.medians[key] ?? null : median(rows.filter((p) => !withAd(p)).map((p) => stage(p, 'd2')[key]).filter((v) => typeof v === 'number')));
+        const refLabel = imgRef ? t('nf.chartRef') : which === 'd1' ? `V${baseline?.version ?? ''}` : t('dash.d2Median');
+        for (const k of keys) {
+          metricChart($(`[data-chart-format="${format}"][data-chart="${k}"]`, root), { points: points(k, rows), baseline: ref(k), baselineLabel: refLabel, format: (v) => fmt(k, v), title: METRIC[k].zh });
+        }
       }
     };
     let chartStage = 'd1';

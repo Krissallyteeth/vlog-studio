@@ -52,6 +52,11 @@ function amountHtml(d, compact) {
   </div>`;
 }
 
+export function hitBadge(d) {
+  if (d.hit) return `<b class="badge cf-good">${esc(t('br.hit'))}</b> <span>${esc(t('br.rank',d.hit))}</span>`;
+  return d.breakout ? `<b class="badge cf-good">${esc(t('br.badge'))}</b>` : '';
+}
+
 export function decisionHtml(d, compact = false, round = false) {
   const n = d.performance.length;
   const heading = round && !d.performance.some((p) => p.status === 'wait') ? msg('nextRound', { n: n + 1 }) : msg('action');
@@ -61,7 +66,8 @@ export function decisionHtml(d, compact = false, round = false) {
     ${num(p.cost) ? `<p>${msg('unit',{cost:cash(p.cost),base:cash(p.base),n:p.n})}${ref(p.n)}${num(p.change) ? ' · ' + msg('diff',{pct:val('growth',p.change)}) : ''}</p>` : ''}
     </li>`).join('');
   return `<div class="text-[14px] leading-relaxed" data-final-ad>
-    ${d.breakout ? `<p class="mb-1"><b class="badge cf-good">${esc(t('br.badge'))}</b> ${esc(t('br.basis',{stage:d.breakout.stage.toUpperCase().replace('D','D+'),n:d.breakout.n,views:d.breakout.views,fans:d.breakout.fans,v:d.breakout.actualViews,f:d.breakout.actualFans}))}</p>` : ''}
+    ${d.hit ? `<p class="mb-1">${hitBadge(d)}<br>${esc(t('br.confirmed',d.hit))}</p>`
+      : d.breakout ? `<p class="mb-1">${hitBadge(d)} ${esc(t('br.basis',{stage:d.breakout.stage.toUpperCase().replace('D','D+'),n:d.breakout.n,views:d.breakout.views,fans:d.breakout.fans,v:d.breakout.actualViews,f:d.breakout.actualFans}))}</p>` : ''}
     <p class="flex flex-wrap items-center gap-2"><strong>${heading}</strong>${badge(d.action,actionLabel(d))}</p>
     <p class="mt-1">${why} ${d.weakWatch && d.amount ? msg('weakWatch') : ''}</p>
     ${d.tracking ? `<p class="mt-1">${esc(t('br.'+d.tracking))}</p>` : ''}

@@ -24,6 +24,15 @@ export function normalizePoints(raw) {
   return [...points.values()].sort((a,b) => pointKey(a).localeCompare(pointKey(b)));
 }
 
+// Latest value per metric on a calendar day. Live and cutoff readings can be separate.
+export function dayValues(post, date) {
+  const values = {};
+  for (const row of normalizePoints(post.checkpoints)) {
+    if (row.at.slice(0,10) === date) Object.assign(values, row.values);
+  }
+  return values;
+}
+
 const utc = (s) => Date.parse(s.slice(0,16) + '+08:00');
 export function pointsTrend(post, kind) {
   const series = normalizePoints(post.checkpoints).filter(p => p.kind === kind);

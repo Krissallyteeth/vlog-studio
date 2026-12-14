@@ -6,7 +6,7 @@ import { windowOf } from './growth.js';
 import { noteFormat } from './note-format.js';
 import { median, stage } from './stats.js';
 import { stageDay } from './store.js';
-import { breakout, followUpState } from './breakout.js';
+import { accountHit, breakout, followUpState } from './breakout.js';
 
 const num = Number.isFinite;
 const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
@@ -83,6 +83,7 @@ export function decision(post, posts, baseline, { now = Date.now(), today = chin
       change: !ongoing && prev?.cost && !inProgress(prev.ad, now) && o.cost ? o.cost / prev.cost - 1 : null };
   });
   const out = { goal, d, group, budget, performance, usual, ceiling, n: prices.length, amount: 0 };
+  out.hit = model?.hits?.locked ? null : accountHit(post,posts);
   out.breakout = breakout(post, posts);
   if (out.breakout && last && goal === 'follow' && today >= addDays(post.date, 3)) out.tracking = followUpState(post, today);
   const done = (action, reason = action) => ({ ...out, action, reason });

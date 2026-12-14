@@ -3,7 +3,7 @@ import { esc } from '../../ui/dom.js';
 import { fmt } from '../../xhs/format.js';
 import { RATES } from '../../xhs/funnel.js';
 import { review, weekly, editKey } from '../../xhs/review.js';
-import { actionLabel } from './decisions.js';
+import { actionLabel, hitBadge } from './decisions.js';
 
 const say = (k, v) => esc(t('coach.'+k,v));
 const name = (k) => t(k in RATES ? 'fn.m.'+k : 'm.'+k);
@@ -44,7 +44,7 @@ export function listReview(post,posts,baseline,model,growth,choice) {
   const r = review(post,posts,baseline,model);
   const last = choice.performance.at(-1);
   const items = [growth.paired ? 'D+2 '+say(growth.trend) : 'D+2 –',last ? say('record')+' · '+say(last.status) : '',actionLabel(choice)];
-  return `<div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-relaxed">${choice.breakout ? `<b class="badge cf-good">${esc(t('br.badge'))}</b>` : ''}<span class="badge ${tone(r.grade)}">D+1 · ${say(r.grade)}</span>${items.filter(Boolean).map((x) => `<span>${x}</span>`).join(' · ')}</div>`;
+  return `<div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-relaxed">${hitBadge(choice)}<span class="badge ${tone(r.grade)}">D+1 · ${say(r.grade)}</span>${items.filter(Boolean).map((x) => `<span>${x}</span>`).join(' · ')}</div>`;
 }
 
 export function weeklyHtml(posts,baseline) {

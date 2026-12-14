@@ -1,5 +1,7 @@
+import { decision } from '../src/xhs/decisions.js';
+import { metricGroups } from '../src/views/xhs/charts.js';
 import { expect, it } from 'vitest';
-import { breakout, followUpState } from '../src/xhs/breakout.js';
+import { accountHit, breakout, followUpState, learnHits } from '../src/xhs/breakout.js';
 import { normalizePoints, pointsTrend } from '../src/xhs/checkpoints.js';
 import { normalizePost } from '../src/xhs/store.js';
 
@@ -27,4 +29,59 @@ it('only measures a verified interval on the same reporting clock', () => {
   expect(pointsTrend({...post,checkpoints:[a,b],ads:[{start:'2025-02-04T09:00',hours:4}]},'live').clean).toBe(false);
   expect(followUpState({...post,checkpoints:[a,b]},'2025-02-09')).toBe('observe');
   expect(followUpState({...post,checkpoints:[a,{...b,values:{views:500}}]},'2025-02-05')).toBe('observe');
+});
+
+it('keeps all core charts in the combined view and preserves order within a format', () => {
+  const image = { format:'image', id:'photo' };
+  const video = { format:'video', id:'later' };
+  const groups = metricGroups([post,image,video]);
+  expect(groups).toEqual([
+    {format:'video', rows:[post,video], keys:['views','ctr','exit2s','retain5s','avgWatchRatio','completion']},
+    {format:'image', rows:[image], keys:['views','ctr','retain5s','avgWatch','interactionRate']},
+  ]);
+  expect(metricGroups([image])).toEqual([groups[1]]);
+  expect(metricGroups([post,video])).toEqual([groups[0]]);
+  expect(metricGroups([])).toEqual([]);
+});
+
+const early = peers.map(p=>({...p,d2:p.d1}));
+const winner = {...post, d2:{views:120,newFollowers:7}};
+const later = {...winner,id:'later',date:'2025-02-08',d2:{views:200,newFollowers:8}};
+
+it('keeps the achievement while ranks and thresholds update, with shared ranks on ties', () => {
+  const before = [...early,winner];
+  const after = [...before,later];
+  expect(accountHit(winner,before)).toMatchObject({day:2,n:6,viewRank:1,fanRank:1});
+  expect(accountHit(winner,after)).toMatchObject({day:2,n:6,viewRank:2,fanRank:2,total:8});
+  expect(accountHit(later,after)).toMatchObject({n:7,viewRank:1,fanRank:1});
+  expect(accountHit(winner,[...before,{...later,d2:winner.d2}])).toMatchObject({viewRank:1,fanRank:1});
+  expect(learnHits(before).groups[0].views).toBe(120);
+  expect(learnHits(after).groups[0].views).toBe(200);
+});
+
+it('requires two strict gains, five earlier valid peers, same day and format', () => {
+  expect(accountHit(post,early)).toBeNull();
+  expect(accountHit({...winner,d2:{views:200,newFollowers:1}},early)).toBeNull();
+  expect(accountHit({...winner,d2:{views:35,newFollowers:6}},early)).toBeNull();
+  expect(accountHit(winner,[...early.slice(0,4),{...early[4],format:'image'},
+    {...early[5],validity:'광고혼입'},later])).toBeNull();
+  expect(accountHit(winner,early.map(p=>({...p,d2:{views:10,newFollowers:0}})))).toBeTruthy();
+  expect(accountHit(winner,early.map(p=>({...p,d2:{views:10,newFollowers:null}})))).toBeNull();
+});
+
+it('supports delayed hits using separate live and cutoff readings on the same day', () => {
+  const refs = peers.map(p=>({...p,checkpoints:[{at:'2025-01-07T10:00',kind:'live',values:p.d1}]}));
+  const late = {...post,checkpoints:[point('07',{views:400}),point('07',{newFollowers:10},'cutoff')]};
+  expect(accountHit(late,refs)).toMatchObject({day:6,actualViews:400,actualFans:10});
+  expect(accountHit({...post,checkpoints:[point('06',{views:400,newFollowers:10})]},refs)).toBeNull();
+});
+
+it('keeps the original candidate and ad decision when account hits are locked', () => {
+  const entries = [...early,winner];
+  const unlocked = decision(winner,entries,null);
+  const locked = decision(winner,entries,null,{model:{hits:{locked:true}}});
+  expect(unlocked.hit).toBeTruthy();
+  expect(locked.hit).toBeNull();
+  expect(locked.breakout).toBeTruthy();
+  expect(locked.action).toBe(unlocked.action);
 });
