@@ -76,7 +76,11 @@ it('forecasts the next checkpoint and only requests missing observations for a q
   p.checkpoints.push({at:'2025-08-15T00:00',values:{newFollowers:0}});
   expect(checkpointDue(p,'2025-08-15',true).missing).toBe('views');
   p.checkpoints.push({at:'2025-08-15T14:00',values:{views:23}});
-  expect(checkpointDue(p,'2025-08-15',true)).toBeNull();
+  expect(checkpointDue(p,'2025-08-15',true)).toMatchObject({stage:'D+6',upcoming:true,date:'2025-08-16'});
+  expect(checkpointDue(p,'2025-08-16',true)).toMatchObject({stage:'D+6',upcoming:false,missing:'both'});
+  p.checkpoints.push({at:'2025-08-16T00:00',values:{newFollowers:0}});
+  expect(checkpointDue(p,'2025-08-16',true).missing).toBe('views');
+  p.checkpoints.push({at:'2025-08-16T09:00',values:{views:28}});
   expect(checkpointDue(p,'2025-08-16',true)).toBeNull();
 });
 
