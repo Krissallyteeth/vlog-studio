@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { ideaChecklist, newIdea, saveIdea, deleteIdea, listIdeas } from '../src/xhs/ideas.js';
+import { ideaChecklist, moveIdeaItem, newIdea, saveIdea, deleteIdea, listIdeas } from '../src/xhs/ideas.js';
 import { putMany, ideaRecords } from '../src/xhs/db.js';
 import { exportAll } from '../src/xhs/store.js';
 import { draftSaver } from '../src/data/draft-saver.js';
@@ -97,9 +97,40 @@ describe('content ideas', () => {
     expect(items).toEqual([a,b,c,d,e]);
     const html = ideaCell({topic:'One topic',items},1);
     expect(html.match(/name="topic"/g)).toHaveLength(1);
+    expect(html.match(/class="idea-grip"/g)).toHaveLength(5);
     expect(html.match(/type="checkbox"/g)).toHaveLength(5);
     expect(html.match(/name="text"/g)).toHaveLength(5);
     expect(html.match(/name="remark"/g)).toHaveLength(5);
+  });
+
+  it('moves whole items within each state and persists manual order through reload and backup', async () => {
+    const idea = newIdea();
+    const items = ['a','b','c','d','e'].map((text,i) => ({text,done:i%2 === 1,remark:text + '\n\nmore'}));
+    const [a,b,c,d,e] = items;
+    idea.items = items;
+    await saveIdea(idea);
+    const writer = draftSaver(idea,record => saveIdea(record),() => {});
+    writer.update({items:moveIdeaItem(idea.items,e,0)});
+    expect(idea.items).toEqual([e,b,a,d,c]);
+    expect(idea.items[0]).toBe(e);
+    writer.flush();
+    writer.update({items:moveIdeaItem(idea.items,b,1)});
+    expect(await writer.flush()).toBe(true);
+    expect(items).toEqual([a,b,c,d,e]);
+    const [saved] = await listIdeas();
+    expect(saved.items).toEqual([e,d,a,b,c]);
+    expect(ideaChecklist(saved.items,'all').visible).toEqual([e,a,c,d,b]);
+    expect(ideaChecklist(saved.items,'open').visible).toEqual([e,a,c]);
+    expect(ideaChecklist(saved.items,'done').visible).toEqual([d,b]);
+    expect((await exportAll()).meta.find(r => r.key === idea.key).value.items).toEqual(saved.items);
+    await deleteIdea(saved);
+  });
+
+  it('ignores out-of-group moves, unrelated items and unchanged positions', () => {
+    const items = [false,true,false].map(done => ({text:'same',done}));
+    for (const index of [-1,0,2]) expect(moveIdeaItem(items,items[0],index)).toBe(items);
+    expect(moveIdeaItem(items,{...items[0]},1)).toBe(items);
+    expect(moveIdeaItem(items,items[0],1)[0]).toBe(items[2]);
   });
 
   it('rejects a stale deletion and keeps both versions of a concurrent edit', async () => {

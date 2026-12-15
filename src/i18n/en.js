@@ -14,6 +14,7 @@ export default {
   "ideas.addItem": "Add item",
   "ideas.last": "Delete this last item and its topic?",
   "ideas.item": "Item {n}",
+  "ideas.move": "Drag up or down or use the ↑ ↓ keys to reorder",
   "ideas.title": "Content ideas",
   "ideas.add": "Add topic",
   "ideas.placeholder": "Jot down an idea…",

@@ -14,6 +14,7 @@ export default {
   "ideas.addItem": "添加条目",
   "ideas.last": "删除最后一条内容和所属主题吗？",
   "ideas.item": "第 {n} 项",
+  "ideas.move": "上下拖动或按 ↑ ↓ 键调整顺序",
   "ideas.title": "内容灵感",
   "ideas.add": "添加主题",
   "ideas.placeholder": "随手记下你的灵感。",

@@ -15,7 +15,18 @@ export function compareIdeas(a,b) {
   return Number(complete(a)) - Number(complete(b)) || b.createdAt - a.createdAt || a.key.localeCompare(b.key);
 }
 
-// Keep insertion order in storage, even when completed items move down on screen.
+// Reorder only the slots in the dragged item's group. Hidden rows keep their positions.
+export function moveIdeaItem(items,item,to) {
+  const group = items.filter(entry => entry.done === item.done);
+  const from = group.indexOf(item);
+  if (from < 0 || from === to || !Number.isInteger(to) || to < 0 || to >= group.length) return items;
+  group.splice(from,1);
+  group.splice(to,0,item);
+  let i = 0;
+  return items.map(entry => entry.done === item.done ? group[i++] : entry);
+}
+
+// Display completed items last without rewriting the manual order.
 export function ideaChecklist(items,filter) {
   const open = items.filter(item => !item.done);
   const done = items.filter(item => item.done);

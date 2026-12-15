@@ -14,6 +14,7 @@ export default {
   "ideas.addItem": "항목 추가",
   "ideas.last": "마지막 항목과 주제를 함께 삭제할까요?",
   "ideas.item": "항목 {n}",
+  "ideas.move": "위아래로 끌거나 ↑ ↓ 키로 순서 변경",
   "ideas.title": "콘텐츠 아이디어",
   "ideas.add": "주제 추가",
   "ideas.placeholder": "떠오른 아이디어를 자유롭게 적어 보세요.",
