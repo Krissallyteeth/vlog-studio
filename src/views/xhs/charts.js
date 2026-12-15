@@ -75,7 +75,8 @@ function draw(host) {
   const { points, baseline, baselineLabel, format, height, title, countMax, selected, onSelect } = host._chart;
   const W = Math.max(260, host.clientWidth || 600);
   const H = height;
-  const pad = { l: 46, r: 14, t: 14, b: 24 };
+  const dated = points.length > 0 && Number.isFinite(points[0].timestamp);
+  const pad = { l: dated ? 58 : 46, r: dated ? 36 : 14, t: 14, b: 24 };
   const vals = points.flatMap((p) => [p.y, p.y2]).filter((v) => typeof v === 'number');
   if (!vals.length) {
     host.innerHTML = host._chart.period ? gapHtml(host._chart) : `<p class="py-3 text-center text-[13px] text-muted sm:py-10">${esc(t('chart.noData'))}</p>`;
@@ -94,7 +95,15 @@ function draw(host) {
     lo = 0;
     hi = Math.max(2, 2 * Math.ceil(countMax / 2));
   }
-  const x = (i) => pad.l + (points.length === 1 ? (W - pad.l - pad.r) / 2 : (i * (W - pad.l - pad.r)) / (points.length - 1));
+  if (dated) {
+    lo = Math.max(0, Math.floor(lo));
+    hi = lo + Math.max(2, 2 * Math.ceil((hi - lo) / 2));
+  }
+  const last = points.length - 1;
+  const fraction = i => !last ? 0.5 : dated
+    ? (points[i].timestamp - points[0].timestamp) / (points[last].timestamp - points[0].timestamp)
+    : i / last;
+  const x = i => pad.l + fraction(i) * (W - pad.l - pad.r);
   const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
   const ticks = [lo, (lo + hi) / 2, hi];
   function linePath(valueOf) {
@@ -114,15 +123,23 @@ function draw(host) {
   const hasEstimate = points.some(p => Number.isFinite(p.y2));
   const organicCount = p => p.admixed ? p.y2 : p.y;
   const every = Math.ceil(points.length / Math.max(2, Math.floor((W - pad.l) / 70)));
+  let lastLabel = -Infinity;
+  function showLabel(i) {
+    if (!dated) return i % every === 0 || i === last;
+    if (i !== last && (x(i) - lastLabel < 76 || x(last) - x(i) < 76)) return false;
+    lastLabel = x(i);
+    return true;
+  }
   host.innerHTML = `
     <svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(title)}">
       ${ticks.map((v) => `<line class="chart-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text class="chart-tick" x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${esc(format(v))}</text>`).join('')}
-      ${points.map((p, i) => (i % every === 0 || i === points.length - 1 ? `<text class="chart-tick" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p.label)}</text>` : '')).join('')}
+      ${points.map((p, i) => (showLabel(i) ? `<text class="chart-tick" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p.label)}</text>` : '')).join('')}
       ${typeof baseline === 'number' ? `<line class="chart-base" x1="${pad.l}" x2="${W - pad.r}" y1="${y(baseline)}" y2="${y(baseline)}"/><text class="chart-base-label" x="${W - pad.r}" y="${y(baseline) - 5}" text-anchor="end">${esc(baselineLabel)} ${esc(format(baseline))}</text>` : ''}
       <path class="chart-line" d="${linePath(p => p.y)}"/>
       ${hasEstimate ? `<path class="chart-line-2" d="${linePath(organicCount)}"/>` : ''}
       ${Number.isFinite(points[selected]?.y) ? `<circle fill="none" stroke="currentColor" cx="${x(selected)}" cy="${y(points[selected].y)}" r="8"/>` : ''}
       ${points.map((p,i) => Number.isFinite(p.y2) ? `<rect class="chart-dot-2" x="${x(i)-3.5}" y="${y(p.y2)-3.5}" width="7" height="7"/>` : '').join('')}
+      ${points.map((p,i) => p.milestone ? `<circle class="chart-milestone" cx="${x(i)}" cy="${y(p.y)}" r="8"/>` : '').join('')}
       ${points.map((p,i) => Number.isFinite(p.y) ? chartMarker(p,x(i),y(p.y)) : '').join('')}
       <line class="chart-cross" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}" visibility="hidden"/>
       <rect class="chart-hit" x="${pad.l}" y="0" width="${W - pad.l - pad.r}" height="${H}" tabindex="0"/>
@@ -147,7 +164,7 @@ function draw(host) {
     meta.className = 'text-muted';
     const region = ['kr','cn','other'].includes(p.shootRegion) ? p.shootRegion : 'unset';
     const ad = p.admixed ? t('xg.admixed') : p.admixed === false ? t('chart.natural') : '';
-    meta.textContent = [p.date, t('oi.region.'+region), ad, typeof baseline === 'number' && typeof p.y === 'number' && baseline !== 0 ? `${t('chart.vsBase')} ${((p.y / baseline - 1) * 100).toFixed(0)}%` : ''].filter(Boolean).join(' · ');
+    meta.textContent = [p.date, dated && !p.shootRegion ? '' : t('oi.region.'+region), ad, typeof baseline === 'number' && typeof p.y === 'number' && baseline !== 0 ? `${t('chart.vsBase')} ${((p.y / baseline - 1) * 100).toFixed(0)}%` : ''].filter(Boolean).join(' · ');
     tip.append(strong, name, meta);
     if (typeof p.y2 === 'number') {
       const nat = document.createElement('span');

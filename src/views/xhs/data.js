@@ -1,3 +1,5 @@
+import { listFollowers } from '../../xhs/followers.js';
+import { bindFollowers } from './followers.js';
 import { getLang, t } from '../../i18n/index.js';
 import { navigate, settleScroll } from '../../router.js';
 import { $, confirmDialog, esc, openSheet, toast } from '../../ui/dom.js';
@@ -25,7 +27,7 @@ import { createGrid } from './grid.js';
 import { applyValue, editTextOf, parseCell, postColumns, postValue, renderPostCell } from './post-columns.js';
 import { relativeNote, xhsPage } from './shell.js';
 
-const TABS = ['posts', 'criteria', 'ads', 'income', 'rules'];
+const TABS = ['posts', 'criteria', 'ads', 'income', 'rules', 'followers'];
 // Metrics an experiment item can be meant to move (the viewer's path through a post).
 const EXP_METRICS = ['views', 'ctr', 'exit2s', 'retain5s', 'avgWatchRatio', 'completion', 'interactionRate', 'newFollowers'];
 const PREF_KEY = 'xhs-data-prefs';
@@ -46,7 +48,7 @@ const savePrefs = (p) => {
 
 export async function renderData([tab = 'posts', focus], { isCurrent, keepY }) {
   if (!TABS.includes(tab)) tab = 'posts';
-  const [posts, income, baseline, settings, docs, baselines] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), getDocs(), getBaselines()]);
+  const [posts, income, baseline, settings, docs, baselines, manual] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), getDocs(), getBaselines(), tab === 'followers' ? listFollowers() : null]);
   if (!isCurrent()) return null;
   const root = xhsPage({
     nav: 'data',
@@ -57,7 +59,7 @@ export async function renderData([tab = 'posts', focus], { isCurrent, keepY }) {
       <button type="button" class="btn btn-secondary btn-sm" id="data-export">${icon('download', 'size-4')}${esc(t('data.export'))}</button>`,
     body: `
       <div class="segmented segmented-tabs mb-3" role="tablist">
-        ${TABS.map((x, i) => `<a href="#/data/${x}" role="tab" class="seg ${x === tab ? 'is-active' : ''}" aria-selected="${x === tab}">${['①', '②', '③', '④', '⑤'][i]} ${esc(t(`data.tab.${x}`))}</a>`).join('')}
+        ${TABS.map((x, i) => `<a href="#/data/${x}" role="tab" class="seg ${x === tab ? 'is-active' : ''}" aria-selected="${x === tab}">${['①', '②', '③', '④', '⑤', '⑥'][i]} ${esc(t(`data.tab.${x}`))}</a>`).join('')}
       </div>
       <div id="data-body"></div>`,
   });
@@ -68,6 +70,10 @@ export async function renderData([tab = 'posts', focus], { isCurrent, keepY }) {
   if (tabsEl && activeTab && tabsEl.scrollWidth > tabsEl.clientWidth) tabsEl.scrollLeft = activeTab.offsetLeft - (tabsEl.clientWidth - activeTab.offsetWidth) / 2;
   const ctx = { posts, income, baseline, settings, docs, baselines, root };
   let view;
+  if (tab === 'followers') {
+    body.classList.add('card');
+    bindFollowers(body, posts, manual, true);
+  }
   if (tab === 'posts') view = renderPosts(body, ctx, focus);
   if (tab === 'criteria') view = renderCriteria(body, ctx);
   if (tab === 'ads') {

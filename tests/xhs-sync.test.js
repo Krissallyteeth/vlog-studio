@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { closeXhsDB, getAll, getOutbox, setMetaValue } from '../src/xhs/db.js';
 import { deletePost, listPosts, savePosts } from '../src/xhs/store.js';
+import { changeFollower, listFollowers } from '../src/xhs/followers.js';
 import { xhsRound } from '../src/xhs/sync-xhs.js';
 
 // Synthetic data only. A tiny in-memory stand-in for the Supabase table + push_xhs RPC.
@@ -55,6 +56,42 @@ describe('xhs sync between devices', () => {
   beforeEach(async () => {
     server = fakeServer();
     await freshDevice();
+  });
+
+  it('syncs independent account snapshots, date corrections and deletions', async () => {
+    await changeFollower(null, { date:'2024-01-01', count:82 });
+    await xhsRound(server, user);
+    await freshDevice();
+    await xhsRound(server, user);
+    const [old] = await listFollowers();
+    expect(old.count).toBe(82);
+    await changeFollower(old, { date:'2024-01-03', count:84 });
+    await xhsRound(server, user);
+    await freshDevice();
+    await xhsRound(server, user);
+    expect(await listFollowers()).toMatchObject([{date:'2024-01-03',count:84}]);
+    await changeFollower((await listFollowers())[0], null);
+    await xhsRound(server, user);
+    await freshDevice();
+    await xhsRound(server, user);
+    expect(await listFollowers()).toEqual([]);
+    expect(await listPosts()).toEqual([]);
+  });
+
+  it('rejects invalid dates, invalid counts, duplicate dates and stale changes atomically', async () => {
+    await expect(changeFollower(null, {date:'2024-02-30', count:12})).rejects.toThrow();
+    await expect(changeFollower(null, {date:'2024-01-01', count:-1})).rejects.toThrow();
+    const one = {date:'2024-01-01', count:0};
+    const two = {date:'2024-01-02', count:24};
+    await changeFollower(null, one);
+    await changeFollower(null, two);
+    const [old] = await listFollowers();
+    await expect(changeFollower(null, two)).rejects.toThrow();
+    await expect(changeFollower(old, two)).rejects.toThrow();
+    expect(await listFollowers()).toMatchObject([one, two]);
+    await changeFollower(old, { ...one, count: 14 });
+    await expect(changeFollower(old, null)).rejects.toThrow();
+    expect((await listFollowers())[0].count).toBe(14);
   });
 
   it('uploads posts, then another device receives them', async () => {

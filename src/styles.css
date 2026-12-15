@@ -783,6 +783,7 @@
   .chart-region-red { fill: #e6393e; }
   .chart-kr-lower { fill: #1155b5; }
   .dark .chart-kr-lower { fill: #478dff; }
+  .chart-milestone { fill: var(--surface); stroke: var(--series-2); stroke-width: 2.5; }
   .chart-dot-ad { fill: var(--surface); stroke: var(--series-1); stroke-width: 2; }
   /* Estimated organic counts use square markers so they remain distinct without colour. */
   .chart-host { --series-2: #c2610f; }

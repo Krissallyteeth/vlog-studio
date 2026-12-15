@@ -1,3 +1,5 @@
+import { listFollowers } from '../../xhs/followers.js';
+import { bindFollowers } from './followers.js';
 import { listDecisions } from '../../xhs/db.js';
 import { learningBrief, trackingHtml } from './outcomes.js';
 import { weeklyHtml } from './review.js';
@@ -62,7 +64,7 @@ function followerRanking(points, expanded) {
 }
 
 export async function renderDashboard({ isCurrent, keepY }) {
-  const [all, income, baseline, settings, learning, projects, trials, shotKeys] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials(), listShotKeys()]);
+  const [all, income, baseline, settings, learning, projects, trials, shotKeys, manual] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials(), listShotKeys(), listFollowers()]);
   // Three views (switch shown once a 图文 exists): 영상 = the video track (every analysis built on
   // the fixed baseline), 图文 = 图文 against earlier 图文, 전체 = account totals and the two formats
   // side by side. Totals (posts, followers, ad money) follow the chosen view.
@@ -247,7 +249,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
     sub: t('dash.sub'),
     actions: `<a href="#/ocr" class="btn btn-secondary btn-sm">${icon('scan', 'size-4')}${esc(t('nav.ocr'))}</a><a href="#/data/posts" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('nav.data'))}</a>`,
     body: tasks.html + (view === 'image' ? '' : weeklyHtml(posts,baseline)) + budgetHtml(all, settings.adPolicy) + (empty
-      ? `<div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
+      ? `<section class="card mb-3" data-followers></section><div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
       : `
       ${picker ? `<div class="mb-3 flex flex-wrap items-center gap-2" id="format-view">${picker}<p class="text-[12px] text-muted">${esc(t(`nf.viewNote.${view}`))}</p></div>` : ''}
       ${comparison.html}
@@ -288,8 +290,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
               <div class="min-w-0" data-chart="newFollowers"></div>
               <div class="min-w-0" data-fan-ranking aria-live="polite"></div>
             </div></section>
-          ${withFans.length ? `<details class="card col-span-full min-w-0"><summary class="cursor-pointer text-[14px] font-semibold">${esc(t('dash.fans'))} · ${esc(t('dash.fanLast',{n:fmt('views',withFans.at(-1).followers),date:withFans.at(-1).date}))}</summary>
-            <div class="mt-2" data-chart="followers"></div></details>` : ''}
+          <section class="card col-span-full min-w-0" data-followers></section>
           ${chartGroups.map(({format, keys}) =>
             (view === 'all' ? `<h3 class="col-span-full font-semibold" data-chart-heading="${format}">${esc(t('nf.'+format))}</h3>` : '') +
             keys.map(k => chartCard(format,k)).join('')).join('')}
@@ -333,14 +334,13 @@ export async function renderDashboard({ isCurrent, keepY }) {
         <div class="mt-3">${analysis.html}</div></section>`),
   });
 
+  bindFollowers($('[data-followers]', root), all, manual);
   tasks.bind(root);
   comparison.bind(root);
   bindBudget(root);
   if (!empty) {
-    const account = $('[data-chart="followers"]',root);
     const filter = $('[data-hide-missing]',root);
     const filterKey = 'xhs-hide-missing';
-    const accountPoints = list.map(p => ({y:p.followers, shootRegion:p.shootRegion, label:`#${p.no ?? ''}`,title:p.title,date:p.date}));
     const maxFans = Math.max(0,...list.flatMap(p=>[p.d1?.newFollowers,p.d2?.newFollowers]).filter(Number.isFinite));
     // D+1 or D+2 (remembered). A point is "with ads" when an ad ran before that stage's data cut;
     // For count metrics a square marks the estimated organic portion, when available.
@@ -352,7 +352,6 @@ export async function renderDashboard({ isCurrent, keepY }) {
         if (!hidden) metricChart(host, {...options, points});
         return !hidden;
       };
-      if (account) draw(account, { points:accountPoints, format:v=>fmt('views',v), title:t('dash.fans') });
       root.querySelectorAll('[data-chart-stage]').forEach((b) => {
         b.classList.toggle('is-active', b.dataset.chartStage === which);
         b.setAttribute('aria-pressed', String(b.dataset.chartStage === which));

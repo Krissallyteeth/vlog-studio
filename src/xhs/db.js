@@ -219,3 +219,33 @@ async function writeVersioned(key, value, expectedRevision) {
     tx.onabort = tx.onerror = () => reject(tx.error);
   });
 }
+
+// A date change must move the record and queue both sync events atomically.
+const followerKey = date => 'follower:' + date;
+export const followerRecords = () => run('meta', 'readonly', s =>
+  s.getAll(IDBKeyRange.bound(followerKey(''), followerKey('\uffff'))));
+
+export function writeFollowerRecord(previous, next) {
+  return run(['meta', 'outbox'], 'readwrite', ([meta, outbox]) => {
+    const at = now();
+    const check = (key, expected) => {
+      meta.get(key).onsuccess = e => {
+        if (e.target.result?.updatedAt !== expected) meta.transaction.abort();
+      };
+    };
+    if (previous) {
+      const key = followerKey(previous.date);
+      check(key, previous.updatedAt);
+      if (previous.date !== next?.date) {
+        meta.delete(key);
+        outbox.put(entry('meta', key, true, at));
+      }
+    }
+    if (next) {
+      const key = followerKey(next.date);
+      if (next.date !== previous?.date) check(key, undefined);
+      meta.put({ key, value: { count: next.count }, updatedAt: at });
+      outbox.put(entry('meta', key, false, at));
+    }
+  });
+}
