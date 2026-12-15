@@ -26,6 +26,7 @@ function ideaRow(item,title,n) {
       <input type="checkbox" aria-label="${esc(label)} · ${esc(t('ideas.done'))}" ${item.done ? 'checked' : ''}>
     </label>
     ${ideaField('text',item.text,label)}
+    ${ideaField('remark',item.remark ?? '',label)}
     <button type="button" class="icon-btn text-muted" data-remove aria-label="${esc(label)} · ${esc(t('common.delete'))}">${icon('trash','size-4')}</button>
   </li>`;
 }
@@ -64,7 +65,7 @@ export async function renderIdeas({isCurrent,keepY}) {
     <p class="text-muted text-sm text-center py-6" data-none hidden>${esc(t('ideas.none'))}</p>
     <div class="idea-table" hidden>
       <div class="idea-head" aria-hidden="true">
-        <span>${esc(t('ideas.topic'))}</span><span>${esc(t('ideas.done'))}</span><span>${esc(t('ideas.text'))}</span>
+        <span>${esc(t('ideas.topic'))}</span><span>${esc(t('ideas.done'))}</span><span>${esc(t('ideas.text'))}</span><span>${esc(t('ideas.remark'))}</span>
       </div>
       <ul data-ideas></ul>
     </div>`});
@@ -177,10 +178,12 @@ export async function renderIdeas({isCurrent,keepY}) {
     function bindItem(item,row) {
       rows.set(item,row);
       const check = $('input',row);
-      bindField($('textarea',row),value => {
-        item.text = value;
-        return {items:idea.items};
-      });
+      for (const field of row.querySelectorAll('textarea')) {
+        bindField(field,value => {
+          item[field.name] = value;
+          return {items:idea.items};
+        });
+      }
       check.onchange = () => {
         item.done = check.checked;
         writer.update({items:idea.items});
@@ -216,7 +219,7 @@ export async function renderIdeas({isCurrent,keepY}) {
       dialog = true;
       const last = idea.items.length === 1;
       try {
-        const message = [idea.topic,item.text].join('\n').trim();
+        const message = [idea.topic,item.text,item.remark].join('\n').trim();
         if ((message || item.done) && !await confirmDialog({
           title:t(last ? 'ideas.last' : 'ideas.delete'),message:message.slice(0,100),
           confirmText:t('common.delete'),danger:true})) return;

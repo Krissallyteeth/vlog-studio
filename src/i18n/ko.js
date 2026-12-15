@@ -5,6 +5,7 @@ export default {
   "nb.long": "보완점은 1,000자까지 저장할 수 있어요.",
   "ideas.topic": "주제",
   "ideas.text": "내용",
+  "ideas.remark": "비고",
   "ideas.all": "전체",
   "ideas.open": "미완료",
   "ideas.done": "완료",

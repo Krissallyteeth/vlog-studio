@@ -3,7 +3,7 @@ import { ideaRecords, putMany, deleteOne } from './db.js';
 import { notifyChanged } from './store.js';
 
 export function newIdeaItem() {
-  return {text:'',done:false};
+  return {text:'',remark:'',done:false};
 }
 
 export function newIdea() {
@@ -47,7 +47,7 @@ export async function listIdeas() {
 export async function saveIdea(idea, origin) {
   const write = async ({key,createdAt,updatedAt}) => {
     const at = now();
-    const value = {topic:idea.topic, items:idea.items.map(({text,done}) => ({text,done})), createdAt};
+    const value = {topic:idea.topic, items:idea.items.map(item => ({...item})), createdAt};
     await putMany('meta', [{key,value,updatedAt:at}], new Map([[key,updatedAt]]));
     Object.assign(idea,{key,createdAt,updatedAt:at});
   };

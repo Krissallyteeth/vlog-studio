@@ -5,6 +5,7 @@ export default {
   "nb.long": "改进点最多可写 1,000 个字符。",
   "ideas.topic": "主题",
   "ideas.text": "内容",
+  "ideas.remark": "备注",
   "ideas.all": "全部",
   "ideas.open": "未完成",
   "ideas.done": "已完成",

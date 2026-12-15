@@ -5,6 +5,7 @@ export default {
   "nb.long": "Improvements are limited to 1,000 characters.",
   "ideas.topic": "Topic",
   "ideas.text": "Details",
+  "ideas.remark": "Remarks",
   "ideas.all": "All",
   "ideas.open": "Open",
   "ideas.done": "Done",

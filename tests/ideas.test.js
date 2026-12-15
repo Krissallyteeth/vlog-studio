@@ -70,6 +70,22 @@ describe('content ideas', () => {
     await deleteIdea(idea);
   });
 
+  it('keeps each remark with its item across filtering, backup, editing and clearing', async () => {
+    const idea = newIdea();
+    const {key} = idea;
+    const remark = '  line 1\n\nline 2\n';
+    idea.items = [{text:'A',done:true,remark},{text:'B',done:false}];
+    await saveIdea(idea);
+    const [saved] = await listIdeas();
+    expect(ideaChecklist(saved.items,'done').visible[0].remark).toBe(remark);
+    expect((await exportAll()).meta.find(row => row.key === key).value.items).toEqual(idea.items);
+    saved.items[1].remark = 'separate';
+    saved.items[0].remark = '';
+    await saveIdea(saved);
+    expect(await listIdeas()).toEqual([saved]);
+    await deleteIdea(saved);
+  });
+
   it('filters and counts individual checkboxes without reordering the stored list', () => {
     const items = ['a','b','c','d','e'].map((text,i) => ({text,done:i === 0 || i === 2}));
     const [a,b,c,d,e] = items;
@@ -83,6 +99,7 @@ describe('content ideas', () => {
     expect(html.match(/name="topic"/g)).toHaveLength(1);
     expect(html.match(/type="checkbox"/g)).toHaveLength(5);
     expect(html.match(/name="text"/g)).toHaveLength(5);
+    expect(html.match(/name="remark"/g)).toHaveLength(5);
   });
 
   it('rejects a stale deletion and keeps both versions of a concurrent edit', async () => {
@@ -92,7 +109,7 @@ describe('content ideas', () => {
     item.items[0].text = 'newer';
     await saveIdea(item);
     await expect(deleteIdea(old)).rejects.toThrow('aborted');
-    old.items = [{text:'local draft',done:true},{text:'more',done:true}];
+    old.items = [{text:'local draft',remark:'extra',done:true},{text:'more',done:true}];
     old.topic = 'my topic';
     expect(await saveIdea(old)).toBe(true);
     expect(old.key).not.toBe(item.key);
@@ -104,8 +121,9 @@ describe('content ideas', () => {
     const tabs = planningTabs('ideas');
     expect(tabs.match(/aria-current/g)).toHaveLength(1);
     expect(tabs).toMatch(/aria-current="page" href="#\/ideas".*href="#\/".*href="#\/experiments"/s);
-    const cell = ideaCell({topic:'<script>',items:[{done:true,text:'\n\n</textarea><script>bad()</script>'}]},1);
+    const cell = ideaCell({topic:'<script>',items:[{done:true,remark:'</textarea><script>extra()</script>',text:'\n\n</textarea><script>bad()</script>'}]},1);
     expect(cell).not.toContain('<script>');
+    expect(cell).toContain('&lt;script&gt;extra()');
     expect(cell).toContain('name="topic"');
     expect(cell).toMatch(/type="checkbox"[^>]+checked/);
     expect(cell).toContain('\n\n&lt;/textarea&gt;');

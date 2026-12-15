@@ -71,7 +71,8 @@ describe('xhs sync between devices', () => {
     expect([second.items,first.items]).toEqual([b.items,a.items]);
     expect(first.topic).toBe('Initial');
     first.topic = 'Revised';
-    first.items.push({text:'Other',done:false});
+    first.items.push({text:'Other',remark:'second note',done:false});
+    first.items[0].remark = 'one\n\ntwo';
     first.items[0].done = true;
     first.items[0].text += '\nChanged';
     await saveIdea(first);
