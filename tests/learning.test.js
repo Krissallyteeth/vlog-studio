@@ -105,7 +105,7 @@ describe('learning card', () => {
     const html = learningCardHtml(model, log);
     expect(html).not.toMatch(/\b(lr|fn)\.[a-z]/);
     expect(html).toContain('data-lr-lock="funnel"');
-    expect(signature(model)).toEqual({ funnel: '', edit: '', ads: '', advice: '', factors: '', baseline: '', titles: '', hits: '' });
+    expect(signature(model)).toEqual({ funnel: '', edit: '', ads: '', advice: '', factors: '', baseline: '', titles: '', hits: '', experiments: '' });
   });
 });
 

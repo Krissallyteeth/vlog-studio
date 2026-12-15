@@ -48,6 +48,11 @@ const stepNames = (list) => list.map((s) => t(`fn.step.${s}`)).join(' > ');
 /** A logged value in words: step order, check verdicts, or the estimate ratio. */
 function sigText(area, v) {
   if (!v) return t('lr.none');
+  if (area === 'experiments') {
+    try {
+      return JSON.parse(v).map(([f,name,opt,k]) => [t('nf.' + f), name, opt, t('m.' + k)].join(' · ')).join(' / ');
+    } catch { return t('lr.none'); }
+  }
   if (area === 'hits') return v.split(',').map(x => {
     const [format,day,n,views,fans] = x.split('/');
     return t('lr.hits.basis',{format:t('nf.'+format),day,n,views,fans});
@@ -76,6 +81,10 @@ function levelName(f, level) {
 const pctOrNum = (o, v) => (o === 'followRate' ? `${(v * 100).toFixed(2)}%` : String(Math.round(v)));
 
 function areaBody(area, m) {
+  if (area === 'experiments') {
+    if (m.locked) return t('lr.status.locked');
+    return m.picks.map(r => [t('nf.' + r.format), r.name, r.pick, t('m.' + r.key), r.groups.map(g => `${g.option} ${fmt(r.key,g.median)} (${g.n})`).join(' / ')].join(' · ')).join(' · ') || t('nb.retest');
+  }
   if (area === 'hits') return m.groups.map(g => t('lr.hits.basis',{...g,format:t('nf.'+g.format)})).join(' · ') || t('lr.none');
   if (area === 'baseline') {
     if (m.status === 'learning') return t('lr.baseline.learning', { n: m.n, need: m.need });

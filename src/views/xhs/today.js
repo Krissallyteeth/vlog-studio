@@ -134,6 +134,17 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
     .filter((r) => r.key).reverse();
   const reminder = due.length ? '<div class="mt-2 border-t border-line pt-2"><b>'+text('coach.input')+'</b>'+due.map(({p,key}) =>
     '<p><a class="link-btn text-[13px]" href="'+captureUrl(p.id,key)+'">'+text('coach.link',{title:p.title,label:key === 'd1' ? 'D+1':'D+2'})+'</a></p>').join('')+'</div>' : '';
+  const trial = trialSection(posts, projects, trials, baseline, model, today, format);
+  const html = `<div class="grid gap-3 mb-4 md:grid-cols-2" id="today-tasks">
+    <section class="card"><h2 class="text-[18px] font-bold">${text('today.ads')}</h2><p class="text-[12px] text-muted">${esc(today)}</p>
+      ${late ? '<div data-checkpoint-task class="mt-2 rounded-lg bg-surface-2 p-3"><b>'+text('pc.due.heading')+'</b>'+late+'</div>' : ''}
+      ${ads.length ? `<ul class="mt-2 text-[14px]">${adRow(ads[0])}</ul>${ads.length > 1 ? `<details><summary class="link-btn">${text('today.moreAds', { n: ads.length - 1 })}</summary><ul class="text-[14px]">${ads.slice(1).map(adRow).join('')}</ul></details>` : ''}` : `<p class="mt-2">${text('today.noAds')}</p>`}
+      <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a>${reminder}</section>
+    ${trial.html}</div>`;
+  return { html, bind: trial.bind, ads };
+}
+
+export function trialSection(posts, projects, trials, baseline, model, today, format) {
   const suggestion = nextTrial(posts, baseline, model, format);
   const records = trials.filter((r) => trialFormat(r) === format).sort((a, b) => b.sourceDate.localeCompare(a.sourceDate));
   if (suggestion && !records.some((r) => r.sourceId === suggestion.sourceId)) records.unshift(suggestion);
@@ -147,15 +158,10 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
   // Nothing to suggest: why. A 图文 needs earlier valid 图文 to be compared with.
   const validImages = posts.filter((p) => isImage(p) && isValidRecord(p)).length;
   const emptyKey = format === 'image' ? (validImages <= MIN_COMPARE ? 'today.noImageBase' : 'today.noCheck') : baseline ? 'today.noCheck' : 'today.noBaseline';
-  const html = `<div class="grid gap-3 mb-4 md:grid-cols-2" id="today-tasks">
-    <section class="card"><h2 class="text-[18px] font-bold">${text('today.ads')}</h2><p class="text-[12px] text-muted">${esc(today)}</p>
-      ${late ? '<div data-checkpoint-task class="mt-2 rounded-lg bg-surface-2 p-3"><b>'+text('pc.due.heading')+'</b>'+late+'</div>' : ''}
-      ${ads.length ? `<ul class="mt-2 text-[14px]">${adRow(ads[0])}</ul>${ads.length > 1 ? `<details><summary class="link-btn">${text('today.moreAds', { n: ads.length - 1 })}</summary><ul class="text-[14px]">${ads.slice(1).map(adRow).join('')}</ul></details>` : ''}` : `<p class="mt-2">${text('today.noAds')}</p>`}
-      <a href="#/ads" class="link-btn text-[13px]">${text('today.adHistory')}</a>${reminder}</section>
-    <section class="card text-[14px]"><h2 class="mb-2 text-[18px] font-bold">${text(format === 'image' ? 'today.nextImage' : 'today.next')}</h2>
+  const html = `<section data-next-trial class="card text-[14px]"><h2 class="mb-2 text-[18px] font-bold">${text(format === 'image' ? 'today.nextImage' : 'today.next')}</h2>
       ${featured ? card(featured) : `<p>${text(emptyKey)}</p><a class="link-btn" href="#/ocr">${text('nav.ocr')}</a>`}
       ${latestResult ? `<p class="mt-3 border-t border-line pt-2"><b>${text('today.last')}</b> · <a class="link-btn" href="${postUrl(latestResult.targetId)}">${esc(byId.get(latestResult.targetId)?.title)}</a><br>${text(format === 'image' ? 'today.resultImage' : 'today.result', { m: metricName(latestResult.metric), before: value(latestResult.metric, latestResult.before), after: value(latestResult.metric, outcome(latestResult).value) })}</p>` : ''}
-      ${history.length ? `<details class="mt-3" data-trial-history><summary class="cursor-pointer">${text('today.history', { n: history.length })}</summary><div></div></details>` : ''}</section></div>`;
+      ${history.length ? `<details class="mt-3" data-trial-history><summary class="cursor-pointer">${text('today.history', { n: history.length })}</summary><div></div></details>` : ''}</section>`;
   function bind(root) {
     const older = root.querySelector('[data-trial-history]');
     older?.addEventListener('toggle', () => {
@@ -163,7 +169,7 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
         older.lastElementChild.innerHTML = history.map((r) => `<div class="mt-3 border-t border-line pt-2">${card(r)}</div>`).join('');
       }
     });
-    root.querySelector('#today-tasks').addEventListener('click', async (e) => {
+    root.querySelector('[data-next-trial]').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-trial-action]');
       if (!btn || btn.disabled) return;
       const row = btn.closest('[data-trial-id]');
@@ -180,5 +186,5 @@ export function dashboardTasks(posts, projects, trials, baseline, model, today, 
       } finally { btn.disabled = false; }
     });
   }
-  return { html, bind, ads };
+  return { html, bind };
 }

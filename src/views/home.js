@@ -177,6 +177,7 @@ export async function renderHome({ isCurrent }) {
         </div>
       </header>
       <main class="page-main">
+        <nav class="segmented segmented-2 mb-3"><a class="seg is-active" aria-current="page" href="#/">${esc(t('nb.plan'))}</a><a class="seg" href="#/experiments">${esc(t('nb.title'))}</a></nav>
         ${
           needsBackup
             ? `<a href="#/settings" class="notice mb-4">

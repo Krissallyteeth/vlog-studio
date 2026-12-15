@@ -118,6 +118,12 @@ export async function renderDetail([id, tab, sub], { isCurrent, previous }) {
     bindInputs(pane, ctx);
     current = { tab: def.id, sub: subId, cleanup: def.mod.render(ctx, pane, subId) ?? null };
     if (def.id === 'plan') {
+      import('./xhs/experiment-notes.js').then(({ mountPlanning }) => {
+        if (!pane.isConnected) return;
+        const cleanup = current.cleanup;
+        const release = mountPlanning(pane);
+        current.cleanup = () => { release(); cleanup?.(); };
+      });
       import('../xhs/db.js').then(async ({ listTrials }) => {
         const trials = (await listTrials()).filter((r) => r.projectId === id && r.status !== 'skipped');
         if (!trials.length || !pane.isConnected) return;

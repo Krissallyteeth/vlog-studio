@@ -312,7 +312,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
           </div>
         </div>
         <div class="mt-3" data-dash-panel="advice" role="tabpanel" hidden>${adviceCard()}</div>
-        <div class="mt-3" data-dash-panel="exp" role="tabpanel" hidden>${expCard()}</div>
+        <div class="mt-3" data-dash-panel="exp" role="tabpanel" hidden><a class="link-btn mb-2" href="#/experiments">${esc(t("nb.title"))} ↗</a>${expCard()}</div>
         <div class="mt-3" data-dash-panel="posts" role="tabpanel" hidden>
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
           ${recentCard()}

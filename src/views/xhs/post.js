@@ -258,8 +258,10 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
         <div class="mt-3"><p class="field-label">${esc(t('xp.title'))}</p>
           <div class="mt-1 flex flex-col gap-2">${expsFor(settings.experiments, isImage(post)).map((ex) => `<div class="flex flex-wrap items-center gap-2 text-[13px]"><span class="min-w-[6rem] font-medium">${esc(ex.name)}</span><div class="segmented !w-auto" role="radiogroup">${['', ...ex.options].map((o) => `<button type="button" class="seg px-3 ${(post.experiments?.[ex.id] ?? '') === o ? 'is-active' : ''}" data-exp="${esc(ex.id)}" data-opt="${esc(o)}">${esc(o || '–')}</button>`).join('')}</div></div>`).join('')}</div>
           <p class="mt-1 text-[12px] text-muted">${esc(t('xp.help'))} <a class="link-btn" href="#/data/rules">${esc(t('xp.manage'))}</a></p>
-          <label class="field mt-3"><span class="field-label">${esc(t('xp.memo'))}</span><textarea class="input min-h-[72px]" id="p-xnote" rows="2" placeholder="${esc(t('xp.memoPh'))}">${esc(post.experimentNote ?? '')}</textarea></label>
-          <p class="mt-1 text-[12px] text-muted">${esc(t('xp.memoHelp'))}</p></div>
+          <label class="field mt-3"><span class="field-label">${esc(t('xp.memo'))}</span><textarea class="input min-h-[72px]" id="p-xnote" maxlength="1000" rows="2" placeholder="${esc(t('xp.memoPh'))}">${esc(post.experimentNote ?? '')}</textarea></label>
+          <p class="mt-1 text-[12px] text-muted">${esc(t('xp.memoHelp'))}</p>
+          <label class="field mt-3"><span class="field-label">${esc(t('nb.improve'))}</span><textarea class="input min-h-[64px]" id="p-improve" rows="2" maxlength="1000" placeholder="${esc(t('nb.ph'))}">${esc(post.improvementNote)}</textarea></label>
+          <a class="link-btn mt-2" href="#/experiments">${esc(t('nb.title'))} ↗</a></div>
         ${post.memo ? `<p class="mt-2 whitespace-pre-wrap text-[14px]"><span class="text-[12px] text-muted">备注</span><br>${esc(post.memo)}</p>` : ''}
         ${post.source ? `<p class="mt-2 text-[12px] text-muted">${esc(t('post.source', { file: post.source.file, sheet: post.source.sheet, row: post.source.row }))}</p>` : ''}
       </section>
@@ -304,6 +306,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
     if (e.target.id === 'p-sponsored') save({ sponsored: e.target.checked });
     if (e.target.id === 'p-region') save({ shootRegion: e.target.value });
     if (e.target.id === 'p-validity') save({ validity: e.target.value });
+    if (e.target.id === 'p-improve') save({ improvementNote: e.target.value.trim() });
     if (e.target.id === 'p-xnote') save({ experimentNote: e.target.value.trim() });
     const sn = e.target.dataset?.stageNote;
     if (sn) save({ stageNotes: { ...(post.stageNotes ?? {}), [sn]: e.target.value.trim() } });

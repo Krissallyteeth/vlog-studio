@@ -21,6 +21,18 @@ export function instructionText(k) {
   return esc(t((k.startsWith('img') || ['completion','follow','opening'].includes(k) ? 'fb.do.' : 'coach.')+k));
 }
 
+// Suggestions stay separate from what the creator wrote until explicitly added and saved.
+export function improvementHtml(post,posts,baseline,model) {
+  const r = review(post,posts,baseline,model);
+  const f = r.edit;
+  if (!f || !r.facts.length) return '';
+  return `<aside class="sm:col-span-2 rounded-xl bg-surface-2 p-3 text-[13px]">
+    <b>${esc(t('nb.suggest'))}</b>
+    <p class="text-muted my-1">D+1 · ${r.version ? 'V' + esc(r.version) + ' · ' : ''}${fact(f.m)}</p>
+    <p data-fix-text>${instruction(post,f.step,f.m.key)}</p>
+    <button class="link-btn mt-2" type="button" data-append-fix>＋ ${esc(t('nb.append'))}</button></aside>`;
+}
+
 export function reviewHtml(post,posts,baseline,model) {
   const r = review(post,posts,baseline,model);
   const good = r.facts.filter((f) => f.state > 0).length;
