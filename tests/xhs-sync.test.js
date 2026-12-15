@@ -60,7 +60,7 @@ describe('xhs sync between devices', () => {
   });
 
   it('syncs independent idea cells, multiline edits and deletions without creating posts', async () => {
-    const a = {...newIdea(),text:'First\n\n第二行'};
+    const a = {...newIdea(),topic:'Initial',text:'First\n\n第二行'};
     const b = {...newIdea(),text:'Second'};
     await saveIdea(a);
     await saveIdea(b);
@@ -69,6 +69,9 @@ describe('xhs sync between devices', () => {
     await xhsRound(server,user);
     const [second,first] = await listIdeas();
     expect([second.text,first.text]).toEqual([b.text,a.text]);
+    expect(first.topic).toBe('Initial');
+    first.topic = 'Revised';
+    first.done = true;
     first.text += '\nChanged';
     await saveIdea(first);
     await deleteIdea(second);
