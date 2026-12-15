@@ -69,6 +69,7 @@ export async function renderIdeas({isCurrent,keepY}) {
       </div>
       <ul data-ideas></ul>
     </div>`});
+  $('.view',root).classList.add('view-ideas');
   const list = $('[data-ideas]',root);
   const status = $('[role=status]',root);
   const empty = $('[data-first]',root);

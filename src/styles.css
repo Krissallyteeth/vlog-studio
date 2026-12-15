@@ -1197,12 +1197,13 @@
 .idea-filters { margin-bottom:12px; max-width:350px; }
 .idea-filters .seg { min-width:0; min-height:38px; }
 .idea-filters .seg span { color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
-.idea-table { --idea-columns:56px minmax(0,1.8fr) minmax(0,1fr) 44px;
+.view.view-ideas { max-width:1280px; }
+.idea-table { --topic-width:26%; --idea-gap:12px; --idea-columns:56px minmax(0,1.8fr) minmax(0,1fr) 44px;
   background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow); border-radius:16px; overflow:hidden; }
-.idea-cell,.idea-head { display:grid; grid-template-columns:26% var(--idea-columns); align-items:start; column-gap:12px; padding:12px 10px 12px 18px; }
-.idea-cell { grid-template-columns:26% minmax(0,1fr); border-top:1px solid var(--line); }
+.idea-cell,.idea-head { display:grid; grid-template-columns:var(--topic-width) var(--idea-columns); align-items:start; column-gap:var(--idea-gap); padding:12px 10px 12px 18px; }
+.idea-cell { grid-template-columns:var(--topic-width) minmax(0,1fr); border-top:1px solid var(--line); }
 .idea-name,.idea-items { min-width:0; }
-.idea-row { display:grid; grid-template-columns:var(--idea-columns); column-gap:12px; align-items:start; }
+.idea-row { display:grid; grid-template-columns:var(--idea-columns); column-gap:var(--idea-gap); align-items:start; }
 .idea-row + .idea-row { border-top:1px solid var(--line); padding-top:5px; margin-top:5px; }
 .idea-add { display:inline-flex; align-items:center; gap:5px; min-height:40px; padding:0 10px; margin:3px 0 0 9px;
   border-radius:10px; color:var(--muted); font-size:13px; font-weight:600; }
@@ -1221,6 +1222,9 @@
 .idea-cell .nb-value textarea::placeholder { font-size:14px; }
 .idea-cell textarea { scroll-margin-block:28px 110px; }
 .idea-cell .icon-btn:hover { color:var(--danger); }
+@media (min-width:900px) {
+  .idea-table { --topic-width:220px; --idea-gap:20px; }
+}
 @media (max-width:540px) {
   .idea-head { display:none; }
   .idea-cell { grid-template-columns:minmax(0,1fr); padding:8px; }
