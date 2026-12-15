@@ -8,7 +8,7 @@ import { growthHtml, decisionHtml } from './decisions.js';
 import { listProjects, getProject } from '../../data/repo.js';
 import { t } from '../../i18n/index.js';
 import { navigate, settleScroll } from '../../router.js';
-import { $, actionSheet, confirmDialog, esc, openSheet, toast } from '../../ui/dom.js';
+import { $, actionSheet, autoGrow, confirmDialog, esc, openSheet, toast } from '../../ui/dom.js';
 import { icon } from '../../ui/icons.js';
 import { adEffect, analysePost, orderEfficiency } from '../../xhs/analysis.js';
 import { fmt, signedPct, yuan } from '../../xhs/format.js';
@@ -261,6 +261,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
           <div class="mt-3 grid gap-3 sm:grid-cols-2">
           <label class="field"><span class="field-label">${esc(t('xp.memo'))}</span><textarea class="input min-h-[72px]" id="p-xnote" maxlength="1000" rows="2" placeholder="${esc(t('xp.memoPh'))}">${esc(post.experimentNote ?? '')}</textarea></label>
           <label class="field"><span class="field-label nb-amber">${esc(t('nb.improve'))}</span><textarea class="input min-h-[72px]" id="p-improve" rows="2" maxlength="1000" placeholder="${esc(t('nb.ph'))}">${esc(post.improvementNote)}</textarea></label>
+          <label class="field sm:col-span-2"><span class="field-label nb-purple">${esc(t('nb.next'))}</span><textarea class="input min-h-[72px]" id="p-next-experiment" rows="2" maxlength="1000" placeholder="${esc(t('nb.nextPh'))}">${esc(post.nextExperimentNote)}</textarea></label>
           </div>
           <p class="mt-1 text-[12px] text-muted">${esc(t('xp.memoHelp'))}</p>
           <a class="link-btn mt-2" href="#/experiments">${esc(t('nb.title'))} ↗</a></div>
@@ -299,7 +300,11 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
   const takeAdFiles = bindAdUpload(root, id);
   bindQuotes(root, post);
   // Keep focus when tabbing between notes. Serialize quick edits against the latest saved stamp.
-  const noteSelector = '#p-xnote,#p-improve,[data-stage-note]';
+  const noteSelector = '#p-xnote,#p-improve,#p-next-experiment,[data-stage-note]';
+  for (const field of root.querySelectorAll(noteSelector)) {
+    autoGrow(field);
+    field.addEventListener('input', () => autoGrow(field));
+  }
   let pendingRefresh = false;
   let writes = Promise.resolve();
   const save = (patch, msg = t('common.saved')) => {
@@ -321,6 +326,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
     if (e.target.id === 'p-sponsored') save({ sponsored: e.target.checked });
     if (e.target.id === 'p-region') save({ shootRegion: e.target.value });
     if (e.target.id === 'p-validity') save({ validity: e.target.value });
+    if (e.target.id === 'p-next-experiment') save({ nextExperimentNote: e.target.value.trim() });
     if (e.target.id === 'p-improve') save({ improvementNote: e.target.value.trim() });
     if (e.target.id === 'p-xnote') save({ experimentNote: e.target.value.trim() });
     const sn = e.target.dataset?.stageNote;

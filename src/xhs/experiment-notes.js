@@ -2,33 +2,16 @@ import { natural } from './review.js';
 import { METRIC } from './metrics.js';
 import { expsFor, FORMATS, noteFormat, videoOnlyExp } from './note-format.js';
 import { median, stage } from './stats.js';
-import { readNote } from './stage-notes.js';
 
-export const notesOf = p => [p.experimentNote, p.improvementNote, p.stageNotes?.d1, p.stageNotes?.d2].map(v => v ?? '');
+export const notesOf = p => [p.experimentNote, p.improvementNote, p.nextExperimentNote, p.stageNotes?.d1, p.stageNotes?.d2].map(v => v ?? '');
 export const hasMemo = p => notesOf(p).some(v => v.trim());
-export const hasStage = p => notesOf(p).slice(2).some(v => v.trim());
+export const hasStage = p => notesOf(p).slice(3).some(v => v.trim());
 export function noteMatches(p, { q = '', format, type, region, tab, showEmpty } = {}) {
   if (format && format !== noteFormat(p) || type && type !== p.contentType || region && region !== p.shootRegion) return false;
+  if (tab === 'next' && !p.nextExperimentNote?.trim()) return false;
   if (tab === 'pins' && !p.planningPin || tab === 'stage' && !hasStage(p) || tab === 'improve' && !p.improvementNote?.trim()) return false;
   if (!showEmpty && !q.trim() && !p.planningPin && !hasMemo(p)) return false;
   return [p.title, p.contentType, ...notesOf(p), ...Object.values(p.experiments ?? {})].join(' ').toLowerCase().includes(q.trim().toLowerCase());
-}
-
-// Free text can prompt a new question. It never supplies a missing option or counts as a result.
-export function recurringTopics(posts) {
-  const topics = new Map();
-  for (const p of posts) {
-    const text = notesOf(p).join('\n');
-    const keys = new Set(readNote(text));
-    if (/[나내][레래]이|旁白|narrat|voice.?over/i.test(text)) keys.add('voice');
-    if (/자막|字幕|subtitle/i.test(text)) keys.add('subs');
-    if (keys.has('voice') || keys.has('subs')) keys.delete('editing');
-    for (const k of keys) {
-      if (!topics.has(k)) topics.set(k, []);
-      topics.get(k).push(p);
-    }
-  }
-  return [...topics].filter(([, ps]) => ps.length >= 2).sort((a,b) => b[1].length - a[1].length);
 }
 
 // Use the weakest sample size. A large group cannot compensate for a rare alternative.
@@ -51,7 +34,7 @@ export function learnExperiments(posts, experiments = []) {
         });
         if (groups.length < 2) continue;
         const min = Math.min(...groups.map(g => g.n));
-        const target = { format, name: ex.name, key, groups, min, pick: '', score: 0 };
+        const target = { format, id: ex.id, name: ex.name, key, groups, min, pick: '', score: 0 };
         if (min >= EXP_MIN) {
           const [a,b] = [...groups].sort((x,y) => metric.dir * (y.median - x.median));
           const scale = Math.max(Math.abs(a.median), Math.abs(b.median));

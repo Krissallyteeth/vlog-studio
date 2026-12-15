@@ -37,6 +37,14 @@ async function resolve() {
   // Never lose typing: pending autosaves are written before the next screen loads.
   await flushAll().catch(() => {});
   if (mine !== token) return;
+  if (current?.flush) {
+    const ready = await current.flush();
+    if (mine !== token) return;
+    if (!ready) {
+      history.replaceState(null, '', '#' + lastPath);
+      return;
+    }
+  }
   // Runs before the next view renders (and scrolls), e.g. to remember the list position.
   current?.leave?.();
   const path = currentPath();

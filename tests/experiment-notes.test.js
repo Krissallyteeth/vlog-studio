@@ -3,9 +3,9 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { applyLang } from '../src/i18n/index.js';
 import { getOutbox } from '../src/xhs/db.js';
 import { getPost, normalizePost, savePosts, onXhsChange } from '../src/xhs/store.js';
-import { learnExperiments, noteMatches, recurringTopics } from '../src/xhs/experiment-notes.js';
+import { learnExperiments, noteMatches } from '../src/xhs/experiment-notes.js';
 import { learnModel, signature } from '../src/xhs/learning.js';
-import { noteRow, noteEditor, learningHtml, saveNote, notePatch } from '../src/views/xhs/experiment-notes.js';
+import { noteRow, noteEditor, learningHtml, saveNote, notePatch, noteSaver } from '../src/views/xhs/experiment-notes.js';
 import { learningCardHtml } from '../src/views/xhs/learning.js';
 import { improvementHtml } from '../src/views/xhs/review.js';
 import { trialSection } from '../src/views/xhs/today.js';
@@ -34,7 +34,7 @@ describe('one shared post record', () => {
       await savePosts([{ ...detail, improvementNote:'changed in detail', stageNotes:{} }]);
       await expect(saveNote(p,{planningPin:false})).rejects.toThrow();
       const current = await getPost(p.id);
-      expect(noteRow(current,experiments,true)).toContain('changed in detail');
+      expect(noteRow(current,experiments)).toContain('changed in detail');
       expect(current.planningPin).toBe(true);
       expect(current.stageNotes).toEqual({});
     } finally { off(); }
@@ -64,58 +64,104 @@ describe('one shared post record', () => {
     expect(improvementHtml({...p,ads:[{stage:'D'}]},old,base,null)).toBe('');
   });
 
-  it('makes all four cells, including blanks and the full unclipped text, editable on the row', () => {
+  it('shows all five notes in editable auto-sizing cells with no clipping or row save button', () => {
     const text = 'Example line\n'.repeat(22);
-    const p = post(27,{experimentNote:text,improvementNote:'Edit target'});
-    const html = noteRow(p,experiments,false);
-    expect(html.match(/role="cell"/g)).toHaveLength(6);
-    expect(html).toMatch(/nb-s0[\s\S]*nb-s1[\s\S]*nb-s2[\s\S]*nb-s3/);
-    for (const field of ['0','1','2','3','choice']) expect(html).toContain(`data-inline="${field}"`);
-    const editor = noteRow(p,experiments,false,true);
-    expect(editor.match(/<textarea/g)).toHaveLength(4);
-    expect(editor).toContain(text);
-    expect(editor).toContain('Edit target</textarea>');
-    expect(editor).toContain('data-commit');
-    expect(editor).toContain('data-revert');
-    expect(editor).toContain('data-choice="trim"');
-    expect(editor).not.toContain('nb-clip');
-    expect(noteEditor(p,experiments)).toContain('data-choice="trim"');
+    const p = post(27,{experimentNote:text,improvementNote:'Edit target',nextExperimentNote:'Next idea'});
+    const html = noteRow(p,experiments);
+    expect(html.match(/role="cell"/g)).toHaveLength(7);
+    expect(html).toMatch(/nb-s0[\s\S]*nb-s1[\s\S]*nb-s2[\s\S]*nb-s3[\s\S]*nb-s4/);
+    expect(html.match(/<textarea/g)).toHaveLength(5);
+    expect(html).toContain(text + '</textarea>');
+    expect(html).toContain('Edit target</textarea>');
+    expect(html).toContain('Next idea</textarea>');
+    expect(html).not.toMatch(/data-commit|nb-clip/);
+    expect(html).toContain('data-choice="trim"');
+    expect(noteEditor(p,experiments)).toContain('Next idea</textarea>');
   });
 
-  it('preserves manual line breaks and blank lines in all four cells in both modes', () => {
+  it('preserves manual line breaks and blank lines in all five cells', () => {
     const p = post(47);
-    const fields = ['memo','fix','one','two'].map(key => ({value: key + '\n\n- next line'}));
+    const fields = ['memo','fix','next','one','two'].map(key => ({value: key + '\n\n- next line'}));
     const saved = normalizePost({ ...p, ...notePatch(p,fields,[]) });
-    for (const full of [false,true]) {
-      const html = noteRow(saved,experiments,full);
-      for (const {value} of fields) {
-        expect(html).toContain(`<span class="whitespace-pre-wrap${full ? '' : ' nb-clip'}">${value}</span>`);
-      }
+    const html = noteRow(saved,experiments);
+    for (const {value} of fields) {
+      expect(html).toContain(`class="whitespace-pre-wrap">${value}</span>`);
+      expect(html).toContain(`${value}</textarea>`);
     }
+  });
+
+  it('flushes quick edits in order and keeps drafts on a stale write', async () => {
+    const p = post(49);
+    await savePosts([p],{touch:false});
+    const states = [];
+    const writer = noteSaver(p,Symbol(),key => states.push(key));
+    writer.update({nextExperimentNote:'test\n\nnew cut'});
+    const first = writer.flush();
+    writer.update({stageNotes:{d1:'different field'}});
+    expect(await writer.flush()).toBe(true);
+    expect(await first).toBe(true);
+    expect(writer.pending()).toBe(false);
+    const saved = await getPost(p.id);
+    expect(saved).toMatchObject({nextExperimentNote:'test\n\nnew cut',stageNotes:{d1:'different field'}});
+    expect(states.at(-1)).toBe('saved');
+    await savePosts([{...saved,updatedAt:saved.updatedAt + 1,nextExperimentNote:'elsewhere'}],{touch:false});
+    writer.update({nextExperimentNote:'draft'});
+    expect(await writer.flush()).toBe(false);
+    expect(writer.pending()).toBe(true);
+    expect(states.at(-1)).toBe('error');
+    expect(p.nextExperimentNote).toBe('draft');
+    expect((await getPost(p.id)).nextExperimentNote).toBe('elsewhere');
+  });
+
+  it('saves paused typing without requiring a separate save action', async () => {
+    const p = post(50);
+    await savePosts([p],{touch:false});
+    await new Promise(resolve => {
+      const writer = noteSaver(p,Symbol(),key => { if (key === 'saved') resolve(); },5);
+      writer.update({nextExperimentNote:'first'});
+      writer.update({nextExperimentNote:'last'});
+    });
+    expect((await getPost(p.id)).nextExperimentNote).toBe('last');
   });
 
   it('saves each column back to the right content field and preserves unrelated choices and metrics', async () => {
     const p = post(45,{experimentNote:'first',improvementNote:'second',stageNotes:{d1:'third',d2:'fourth'},
       planningPin:true,experiments:{trim:'B',other:'C'}});
     await savePosts([p],{touch:false});
-    const fields = ['first',' new idea ','','day two'].map(value => ({value}));
+    const fields = ['first',' new idea ','future','','day two'].map(value => ({value}));
     const patch = notePatch(p,fields,[{value:'A',dataset:{choice:'trim'}}]);
     await saveNote(p,patch);
     const stored = await getPost(p.id);
-    expect(stored).toMatchObject({experimentNote:'first',improvementNote:'new idea',planningPin:true,
+    expect(stored).toMatchObject({experimentNote:'first',improvementNote:'new idea',nextExperimentNote:'future',planningPin:true,
       experiments:{trim:'A',other:'C'},d1:p.d1,d2:p.d2});
     expect(stored.stageNotes).toEqual({d2:'day two'});
-    await savePosts([{...stored,experimentNote:'from detail',improvementNote:'combined'}]);
-    const html = noteRow(await getPost(p.id),experiments,true);
-    expect(html).toMatch(/nb-s0[\s\S]*from detail[\s\S]*nb-s1[\s\S]*combined/);
+    await savePosts([{...stored,experimentNote:'from detail',improvementNote:'combined',nextExperimentNote:'from plan'}]);
+    const html = noteRow(await getPost(p.id),experiments);
+    expect(html).toMatch(/nb-s0[\s\S]*from detail[\s\S]*nb-s1[\s\S]*combined[\s\S]*nb-s2[\s\S]*from plan/);
   });
 
-  it('counts recurring topics once per post without inferring experimental choices', () => {
-    const p = post(4,{experimentNote:'Narration',stageNotes:{d1:'narration'},experiments:{}});
-    expect(recurringTopics([p])).toEqual([]);
-    const rows = [p,post(1,{improvementNote:'Try voice over',experiments:{}})];
-    expect(recurringTopics(rows)[0]).toEqual(['voice',rows]);
-    expect(learnExperiments(rows,experiments).results[0].groups[0].n).toBe(0);
+  it('searches future plans independently of observed stages and learned choices', () => {
+    const p = post(4,{nextExperimentNote:'Try voice over',experiments:{}});
+    expect(noteMatches(p,{tab:'next',q:'voice'})).toBe(true);
+    expect(noteMatches(p,{tab:'stage'})).toBe(false);
+    expect(noteMatches(p,{tab:'improve'})).toBe(false);
+    expect(noteMatches(post(5),{tab:'next'})).toBe(false);
+    expect(learnExperiments([p],experiments).results[0].groups[0].n).toBe(0);
+  });
+
+  it('describes split intro medians with one concrete trial only when supported', () => {
+    applyLang('ko');
+    const ex = [{ id:'intro', name:'Intro', options:['있음','없음'], metrics:['exit2s','retain5s'] }];
+    const ps = batch.map((p,i) => ({...p,experiments:{intro:i%2 ? '있음' : '없음'},
+      d1:{exit2s:i%2 ? 0.21 : 0.24,retain5s:i%2 ? 0.59 : 0.64}}));
+    const model = learnExperiments(ps,ex);
+    const html = learningHtml(model,ps,'');
+    expect(html).toContain('3%p 낮아요');
+    expect(html).toContain('5%p 높아요');
+    expect(html.match(/data-opening-test/g)).toHaveLength(1);
+    expect(html).toContain('인트로 없이');
+    expect(learningHtml({...model,locked:true},ps,'')).not.toContain('data-opening-test');
+    expect(learningHtml(learnExperiments(ps.slice(1),ex),ps,'')).not.toContain('data-opening-test');
   });
 });
 
@@ -155,7 +201,7 @@ describe('notebook learning', () => {
     const p = post(3,{experimentNote:'</textarea><svg onload=x>',improvementNote:'ABC',stageNotes:{d1:'hello',d2:'world'}});
     const m = learnModel(batch,null,{},{experiments});
     const log = [{ area:'experiments', from:'', to:signature(m).experiments, at:'2025-01-01' }];
-    const html = noteEditor(p,experiments) + noteRow(p,experiments,false) + learningHtml(m.experiments,batch,'') +
+    const html = noteEditor(p,experiments) + noteRow(p,experiments) + learningHtml(m.experiments,batch,'') +
       learningCardHtml(m,log) + trialSection(batch,[],[],null,m,'2025-01-02','video').html;
     expect(html).not.toContain('<svg onload');
     expect(html).not.toMatch(/\b(nb|lr|xp|today|sn)\.[a-z]/);

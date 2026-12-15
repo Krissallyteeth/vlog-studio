@@ -16,7 +16,7 @@ export function onXhsChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
-const changed = () => listeners.forEach((fn) => fn());
+const changed = (origin) => listeners.forEach((fn) => fn(origin));
 /** Called by the sync engine after it applied changes from another device. */
 export const notifyChanged = changed;
 
@@ -190,6 +190,7 @@ export function normalizePost(raw = {}, now = Date.now()) {
     // What else was tried on this post, in the user's words ("인트로부터 나레이션").
     experimentNote: str(raw.experimentNote).slice(0, 1000),
     improvementNote: str(raw.improvementNote).slice(0, 1000),
+    nextExperimentNote: str(raw.nextExperimentNote).slice(0, 1000),
     planningPin: raw.planningPin === true,
     // Anything unusual noted when uploading the D+1 / D+2 screenshots ("표지 중간에 바꿈").
     stageNotes: Object.fromEntries(['d1', 'd2'].map((k) => [k, str(raw.stageNotes?.[k]).slice(0, 1000)]).filter(([, v]) => v.trim())),
@@ -368,12 +369,12 @@ export const getImports = async () => (await getMetaValue('imports')) ?? [];
 
 // ── Writes ────────────────────────────────────────────
 /** Saves posts; creates Version 1 automatically the first time 11 valid posts exist. */
-export async function savePosts(list, { touch = true, expectedStamps } = {}) {
+export async function savePosts(list, { touch = true, expectedStamps, origin } = {}) {
   const now = Date.now();
   const out = list.map((p) => normalizePost({ ...p, updatedAt: touch ? now : p.updatedAt }));
   await putMany('posts', out, expectedStamps);
   await ensureInitialBaseline();
-  changed();
+  changed(origin);
   return out;
 }
 
