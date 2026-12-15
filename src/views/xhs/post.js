@@ -258,9 +258,11 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
         <div class="mt-3"><p class="field-label">${esc(t('xp.title'))}</p>
           <div class="mt-1 flex flex-col gap-2">${expsFor(settings.experiments, isImage(post)).map((ex) => `<div class="flex flex-wrap items-center gap-2 text-[13px]"><span class="min-w-[6rem] font-medium">${esc(ex.name)}</span><div class="segmented !w-auto" role="radiogroup">${['', ...ex.options].map((o) => `<button type="button" class="seg px-3 ${(post.experiments?.[ex.id] ?? '') === o ? 'is-active' : ''}" data-exp="${esc(ex.id)}" data-opt="${esc(o)}">${esc(o || '–')}</button>`).join('')}</div></div>`).join('')}</div>
           <p class="mt-1 text-[12px] text-muted">${esc(t('xp.help'))} <a class="link-btn" href="#/data/rules">${esc(t('xp.manage'))}</a></p>
-          <label class="field mt-3"><span class="field-label">${esc(t('xp.memo'))}</span><textarea class="input min-h-[72px]" id="p-xnote" maxlength="1000" rows="2" placeholder="${esc(t('xp.memoPh'))}">${esc(post.experimentNote ?? '')}</textarea></label>
+          <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          <label class="field"><span class="field-label">${esc(t('xp.memo'))}</span><textarea class="input min-h-[72px]" id="p-xnote" maxlength="1000" rows="2" placeholder="${esc(t('xp.memoPh'))}">${esc(post.experimentNote ?? '')}</textarea></label>
+          <label class="field"><span class="field-label nb-amber">${esc(t('nb.improve'))}</span><textarea class="input min-h-[72px]" id="p-improve" rows="2" maxlength="1000" placeholder="${esc(t('nb.ph'))}">${esc(post.improvementNote)}</textarea></label>
+          </div>
           <p class="mt-1 text-[12px] text-muted">${esc(t('xp.memoHelp'))}</p>
-          <label class="field mt-3"><span class="field-label">${esc(t('nb.improve'))}</span><textarea class="input min-h-[64px]" id="p-improve" rows="2" maxlength="1000" placeholder="${esc(t('nb.ph'))}">${esc(post.improvementNote)}</textarea></label>
           <a class="link-btn mt-2" href="#/experiments">${esc(t('nb.title'))} ↗</a></div>
         ${post.memo ? `<p class="mt-2 whitespace-pre-wrap text-[14px]"><span class="text-[12px] text-muted">备注</span><br>${esc(post.memo)}</p>` : ''}
         ${post.source ? `<p class="mt-2 text-[12px] text-muted">${esc(t('post.source', { file: post.source.file, sheet: post.source.sheet, row: post.source.row }))}</p>` : ''}
@@ -296,9 +298,22 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
   bindAdSim(root, posts, { post, baseline, model });
   const takeAdFiles = bindAdUpload(root, id);
   bindQuotes(root, post);
-  const save = async (patch, msg = t('common.saved')) => {
-    await savePosts([{ ...post, ...patch }]);
-    toast(msg);
+  // Keep focus when tabbing between notes. Serialize quick edits against the latest saved stamp.
+  const noteSelector = '#p-xnote,#p-improve,[data-stage-note]';
+  let pendingRefresh = false;
+  let writes = Promise.resolve();
+  const save = (patch, msg = t('common.saved')) => {
+    writes = writes.then(async () => {
+      const next = { ...post, ...patch };
+      if (patch.stageNotes) next.stageNotes = { ...post.stageNotes, ...patch.stageNotes };
+      const [saved] = await savePosts([next],{ expectedStamps:new Map([[id,post.updatedAt]]) });
+      Object.assign(post,saved);
+      toast(msg);
+    }).catch(error => {
+      toast(error.message === 'aborted' || error.name === 'AbortError' ? t('nb.stale') :
+        t('common.saveFailed',{msg:error.message}),{tone:'error'});
+    });
+    return writes;
   };
   root.addEventListener('change', (e) => {
     if (e.target.id === 'p-project') save({ projectId: e.target.value });
@@ -309,7 +324,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
     if (e.target.id === 'p-improve') save({ improvementNote: e.target.value.trim() });
     if (e.target.id === 'p-xnote') save({ experimentNote: e.target.value.trim() });
     const sn = e.target.dataset?.stageNote;
-    if (sn) save({ stageNotes: { ...(post.stageNotes ?? {}), [sn]: e.target.value.trim() } });
+    if (sn) save({ stageNotes: { [sn]: e.target.value.trim() } });
     if (e.target.id === 'p-followers') {
       const raw = e.target.value.replace(/[,\s]/g, '');
       if (raw === '') return save({ followers: null });
@@ -391,7 +406,15 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
       navigate('/contents', { replace: true });
     }
   });
-  const off = onXhsChange(() => navigate(`/c/${encodeURIComponent(id)}`, { replace: true }));
+  const refresh = () => {
+    if (!isCurrent()) return;
+    pendingRefresh = document.activeElement?.matches(noteSelector);
+    if (!pendingRefresh) navigate(`/c/${encodeURIComponent(id)}`, { replace:true });
+  };
+  const off = onXhsChange(refresh);
+  root.addEventListener('focusout',e => {
+    if (pendingRefresh && e.target.matches(noteSelector)) setTimeout(() => writes.then(refresh),0);
+  });
   settleScroll({ keepY });
   if (section === 'checkpoints') {
     const panel = root.querySelector('#post-checkpoints');

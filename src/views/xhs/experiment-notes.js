@@ -27,35 +27,55 @@ const options = (values, selected, name = v => v) => values.map(v =>
 const link = p => `<a class="link-btn" href="${url(p)}">${esc(p.title || p.date || '–')}</a>`;
 const sourceList = posts => `<ul class="mt-1 grid gap-1 text-[13px]">${posts.map(p => `<li>${esc(p.date)} · ${link(p)}</li>`).join('')}</ul>`;
 
-export function noteRow(p, experiments, full) {
-  const choices = expsFor(experiments, isImage(p)).filter(e => p.experiments?.[e.id])
-    .map(e => `<span>${esc(e.name)} · ${esc(p.experiments[e.id])}</span>`).join('');
-  const [memo, improve, d1, d2] = notesOf(p);
-  const value = v => `<span class="${full ? 'whitespace-pre-wrap' : 'nb-clip'}">${esc(v)}</span>`;
-  const stage = (v,i) => `<div role="cell" class="nb-stage ${!v ? 'nb-blank' : ''}"><b class="nb-mobile nb-s${i}">${label(i)}</b>${v ? value(v) : '—'}</div>`;
+const expChoices = (p,experiments) => expsFor(experiments,isImage(p)).map(e => {
+  const v = p.experiments?.[e.id] || '';
+  return `<label class="field"><span class="field-label">${esc(e.name)}</span><select class="input" data-choice="${esc(e.id)}">${options([...new Set(['', ...e.options, v])],v,x => x || '–')}</select></label>`;
+}).join('');
+
+export function noteRow(p, experiments, full, editing = false) {
+  const choices = expsFor(experiments,isImage(p)).filter(e => p.experiments?.[e.id])
+    .map(e => `<button type="button" data-inline="choice" data-item="${esc(e.id)}">${esc(e.name)} · ${esc(p.experiments[e.id])}</button>`).join('');
+  const cells = notesOf(p).map((v,i) => {
+    const title = `${label(i)} · ${esc(p.title)}`;
+    const editor = `<textarea class="textarea" name="note${i}" rows="3" maxlength="1000" aria-label="${title}">${esc(v)}</textarea>`;
+    const view = `<button type="button" data-inline="${i}" class="nb-value" aria-label="${title} · ${esc(v || t('nb.edit'))}">
+      ${v ? `<span class="${full ? 'whitespace-pre-wrap' : 'nb-clip'}">${esc(v)}</span>` : `<span class="nb-blank">＋ ${tx('nb.add')}</span>`}</button>`;
+    const tags = i ? '' : editing ? `<div class="nb-selects">${expChoices(p,experiments)}</div>`
+      : choices ? `<div class="nb-chips">${choices}</div>` : '';
+    return `<div role="cell" class="nb-field nb-s${i}"><b class="nb-mobile">${label(i)}</b>${editing ? editor : view}${tags}</div>`;
+  }).join('');
   const button = (action, title, glyph) => `<button type="button" class="icon-btn" data-nb="${action}" title="${title}" aria-label="${title} · ${esc(p.title)}" ${action === 'pin' ? `aria-pressed="${!!p.planningPin}"` : ''}>${icon(glyph,'size-5')}</button>`;
-  return `<div role="row" class="nb-row" data-post="${esc(p.id)}">
+  const actions = editing ? `<button type="button" class="btn btn-primary btn-sm" data-commit>${tx('common.save')}</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-revert>${tx('common.cancel')}</button>` :
+    button('edit',tx('nb.edit'),'edit') + button('pin',tx(p.planningPin ? 'nb.unpin' : 'nb.pin'),'bookmark');
+  return `<div role="row" class="nb-row${editing ? ' nb-editing' : ''}" data-post="${esc(p.id)}">
     <div role="cell"><div class="text-xs text-muted">${p.no != null ? '#' + esc(p.no) + ' · ' : ''}${esc(p.date)} · ${tx('nf.' + noteFormat(p))}</div>
-      <a class="mt-1 block font-semibold hover:underline" href="${url(p)}">${esc(p.title || '–')}</a></div>
-    <div role="cell" class="nb-main">
-      ${memo ? `<b class="nb-mobile">${label(0)}</b>${value(memo)}` : ''}
-      ${choices ? `<div class="nb-chips">${choices}</div>` : ''}
-      ${improve ? `<div class="nb-fix"><b>${label(1)}</b>${value(improve)}</div>` : ''}
-      ${!memo && !choices && !improve ? `<button class="link-btn text-muted" data-nb="edit">＋ ${label(0)}</button>` : ''}</div>
-    ${stage(d1,2)}${stage(d2,3)}
-    <div role="cell" class="nb-actions">${button('edit',tx('nb.edit'),'edit')}${button('pin',tx(p.planningPin ? 'nb.unpin' : 'nb.pin'),'bookmark')}</div>
+      <a class="mt-1 block font-semibold hover:underline" href="${url(p)}">${esc(p.title || '–')}</a>
+      ${editing ? '<p role="status" class="text-danger text-xs mt-2"></p>' : ''}</div>
+    ${cells}<div role="cell" class="nb-actions">${actions}</div>
   </div>`;
 }
+
+// Both the row and the sheet write exactly the same four fields and experiment choices.
+export function notePatch(p, fields, selects) {
+  const [experimentNote, improvementNote, d1, d2] = fields.map(a => a.value.trim());
+  const experiments = { ...p.experiments };
+  for (const s of selects) {
+    if (s.value) experiments[s.dataset.choice] = s.value;
+    else delete experiments[s.dataset.choice];
+  }
+  return { experimentNote, improvementNote, stageNotes:{ d1,d2 }, experiments };
+}
+
+const readPatch = (p,el) => notePatch(p,$$('textarea',el),$$('[data-choice]',el));
+
 
 export function noteEditor(p, experiments, suggestion = '') {
   const fields = notesOf(p).map((v,i) => `<label class="field ${i < 2 ? 'sm:col-span-2' : ''}"><span class="field-label">${label(i)}</span>
     <textarea class="input" name="note${i}" maxlength="1000" rows="${i ? 3 : 4}" placeholder="${i === 1 ? tx('nb.ph') : ''}">${esc(v)}</textarea></label>`);
   if (suggestion) fields.splice(2,0,suggestion);
-  const choices = expsFor(experiments, isImage(p)).map(e => {
-    const v = p.experiments?.[e.id] || '';
-    return `<label class="field"><span class="field-label">${esc(e.name)}</span><select class="input" data-choice="${esc(e.id)}">${options([...new Set(['', ...e.options, v])],v,x => x || '–')}</select></label>`;
-  });
-  return `<form class="grid gap-3"><b class="break-words">${esc(p.title)}</b><div class="grid gap-3 sm:grid-cols-2">${fields.join('')}${choices.join('')}</div>
+  const choices = expChoices(p,experiments);
+  return `<form class="grid gap-3"><b class="break-words">${esc(p.title)}</b><div class="grid gap-3 sm:grid-cols-2">${fields.join('')}${choices}</div>
     <p class="text-xs text-muted" role="status">${tx('nb.shared')}</p><div class="flex gap-2"><button type="button" class="btn btn-secondary flex-1" data-cancel>${tx('common.cancel')}</button>
     <button type="submit" class="btn btn-primary flex-1">${tx('common.save')}</button></div></form>`;
 }
@@ -81,15 +101,9 @@ function edit(p, experiments, suggestion) {
       event.preventDefault();
       const submit = $('button[type=submit]',el);
       if (submit.disabled) return;
-      const [experimentNote, improvementNote, d1, d2] = $$('textarea',el).map(a => a.value.trim());
-      const choices = { ...p.experiments };
-      for (const s of $$('[data-choice]',el)) {
-        if (s.value) choices[s.dataset.choice] = s.value;
-        else delete choices[s.dataset.choice];
-      }
       submit.disabled = true;
       try {
-        await saveNote(p,{ experimentNote, improvementNote, stageNotes:{ d1,d2 }, experiments: choices });
+        await saveNote(p,readPatch(p,el));
         close();
         toast(t('common.saved'));
       } catch (e) {
@@ -155,6 +169,106 @@ export function mountPlanning(pane) {
 }
 
 
+// Keep the open editor mounted during sync. The stamp check in saveNote rejects
+// concurrent changes to this post without replacing the user's draft.
+function bindInline(root, rows, posts, experiments, refresh) {
+  let active = null;
+  let pending = false;
+  const dirty = () => active && active.initial !== JSON.stringify(readPatch(active.post,active.row));
+  const leave = e => {
+    if (!dirty()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  };
+  window.addEventListener('beforeunload',leave);
+  const off = onXhsChange(() => {
+    if (active) pending = true;
+    else refresh();
+  });
+  function finish(focus) {
+    const { row,post,field } = active;
+    active = null;
+    if (pending) return refresh();
+    const parent = row.parentElement;
+    const index = [...parent.children].indexOf(row);
+    row.outerHTML = noteRow(post,experiments,filters.full);
+    if (focus) $(`[data-inline="${field}"]`,parent.children[index])?.focus({preventScroll:true});
+  }
+  function begin(button) {
+    const row = button.closest('[data-post]');
+    const post = posts.find(r => r.id === row.dataset.post);
+    if (!post) return;
+    const { inline:field, item } = button.dataset;
+    const index = [...rows.children].indexOf(row);
+    row.outerHTML = noteRow(post,experiments,filters.full,true);
+    const editor = rows.children[index];
+    active = { row:editor, post, field, initial:JSON.stringify(readPatch(post,editor)) };
+    const input = field === 'choice' ? $$('[data-choice]',editor).find(s => s.dataset.choice === item)
+      : $(`[name="note${field}"]`,editor);
+    for (const el of $$('textarea',editor)) el.style.height = Math.min(260,el.scrollHeight + 3) + 'px';
+    input?.focus({preventScroll:true});
+    input?.scrollIntoView({block:'nearest'});
+    const save = $('[data-commit]', editor);
+    const cancel = $('[data-revert]', editor);
+    cancel.onclick = () => finish(true);
+    save.onclick = async () => {
+      if (save.disabled) return;
+      if (!dirty()) return finish(true);
+      const patch = readPatch(post,editor);
+      const controls = $$('button, textarea, select',editor);
+      controls.forEach(el => el.disabled = true);
+      try {
+        await saveNote(post,patch);
+        active = null;
+        toast(t('common.saved'));
+        refresh();
+      } catch (error) {
+        controls.forEach(el => el.disabled = false);
+        $('[role=status]',editor).textContent = errorText(error);
+        toast(errorText(error),{tone:'error'});
+      }
+    };
+    editor.addEventListener('keydown',e => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') { e.preventDefault(); cancel.click(); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save.click(); }
+    });
+  }
+  function guard(e) {
+    if (!active || active.row.contains(e.target) && !e.target.closest('a')) return;
+    if (!e.target.closest('button,a,input,label,select,summary')) return;
+    if (dirty() || $('[data-commit]',active.row).disabled) {
+      e.preventDefault();
+      e.stopPropagation();
+      toast(t('nb.finish'));
+      active.row.scrollIntoView({block:'nearest'});
+    } else {
+      if (pending) { e.preventDefault(); e.stopPropagation(); }
+      finish(false);
+    }
+  }
+  root.addEventListener('click',guard,true);
+  root.addEventListener('beforeinput',guard,true);
+  root.addEventListener('input',e => {
+    if (!active || !e.target.matches('[data-query]')) return;
+    guard(e);
+    if (active) e.target.value = filters.q;
+  },true);
+  root.addEventListener('change',e => {
+    if (active && !active.row.contains(e.target) && e.target.matches('[data-filter],[data-empty]')) {
+      guard(e);
+      if (active && e.target.matches('[data-filter]')) e.target.value = filters[e.target.dataset.filter];
+      if (active && e.target.matches('[data-empty]')) e.target.checked = filters.showEmpty;
+    }
+  },true);
+  rows.addEventListener('click',e => {
+    const button = e.target.closest('[data-inline]');
+    if (button && !active) begin(button);
+  });
+  return () => { off(); window.removeEventListener('beforeunload',leave); };
+}
+
+
 export async function renderNotes({ isCurrent, keepY }) {
   const [all,settings,learning,projects,trials,baseline] = await Promise.all([
     listPosts(),getSettings(),loadLearning(),listProjects(),listTrials(),activeBaseline(),
@@ -180,8 +294,9 @@ export async function renderNotes({ isCurrent, keepY }) {
       <label class="flex items-center gap-2"><input type="checkbox" data-empty ${filters.showEmpty ? 'checked' : ''}>${tx('nb.empty')}</label>
       <button class="link-btn" data-reset>${tx('nb.reset')}</button>
     </div>
+    <p class="text-xs text-muted mb-2">${tx('nb.inline')}</p>
     <div class="nb-table" role="table" aria-label="${tx('nb.title')}">
-      <div class="nb-row nb-head" role="row">${[tx('nb.post'),label(0) + ' · ' + label(1),label(2),label(3),tx('nb.actions')].map(x => `<div role="columnheader">${x}</div>`).join('')}</div>
+      <div class="nb-row nb-head" role="row">${[tx('nb.post'),label(0),label(1),label(2),label(3),tx('nb.actions')].map(x => `<div role="columnheader">${x}</div>`).join('')}</div>
       <div role="rowgroup" data-rows></div></div>
     <div class="flex flex-wrap justify-between gap-2 mt-2 text-xs text-muted"><span class="flex items-center gap-1">${icon('edit','size-4')} ${tx('nb.edit')}</span><span class="flex items-center gap-1">${icon('bookmark','size-4')} ${tx('nb.pin')}</span></div>
     <div data-results></div><div class="mt-4 grid gap-3 md:grid-cols-2" data-trials></div>` });
@@ -236,7 +351,9 @@ export async function renderNotes({ isCurrent, keepY }) {
   draw();
   analysis();
   bindLearning(root);
-  const off = onXhsChange(() => navigate('/experiments',{ replace:true }));
+  const off = bindInline(root,rows,posts,experiments,() => {
+    if (isCurrent()) navigate('/experiments',{ replace:true });
+  });
   settleScroll({ keepY });
   return { kind:'experiment-notes',destroy:off };
 }

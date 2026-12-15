@@ -5,7 +5,7 @@ import { getOutbox } from '../src/xhs/db.js';
 import { getPost, normalizePost, savePosts, onXhsChange } from '../src/xhs/store.js';
 import { learnExperiments, noteMatches, recurringTopics } from '../src/xhs/experiment-notes.js';
 import { learnModel, signature } from '../src/xhs/learning.js';
-import { noteRow, noteEditor, learningHtml, saveNote } from '../src/views/xhs/experiment-notes.js';
+import { noteRow, noteEditor, learningHtml, saveNote, notePatch } from '../src/views/xhs/experiment-notes.js';
 import { learningCardHtml } from '../src/views/xhs/learning.js';
 import { improvementHtml } from '../src/views/xhs/review.js';
 import { trialSection } from '../src/views/xhs/today.js';
@@ -62,6 +62,40 @@ describe('one shared post record', () => {
     expect(suggestion).toContain('3.0%');
     expect(noteEditor(p,experiments,suggestion)).toContain('Keep this</textarea>');
     expect(improvementHtml({...p,ads:[{stage:'D'}]},old,base,null)).toBe('');
+  });
+
+  it('makes all four cells, including blanks and the full unclipped text, editable on the row', () => {
+    const text = 'Example line\n'.repeat(22);
+    const p = post(27,{experimentNote:text,improvementNote:'Edit target'});
+    const html = noteRow(p,experiments,false);
+    expect(html.match(/role="cell"/g)).toHaveLength(6);
+    expect(html).toMatch(/nb-s0[\s\S]*nb-s1[\s\S]*nb-s2[\s\S]*nb-s3/);
+    for (const field of ['0','1','2','3','choice']) expect(html).toContain(`data-inline="${field}"`);
+    const editor = noteRow(p,experiments,false,true);
+    expect(editor.match(/<textarea/g)).toHaveLength(4);
+    expect(editor).toContain(text);
+    expect(editor).toContain('Edit target</textarea>');
+    expect(editor).toContain('data-commit');
+    expect(editor).toContain('data-revert');
+    expect(editor).toContain('data-choice="trim"');
+    expect(editor).not.toContain('nb-clip');
+    expect(noteEditor(p,experiments)).toContain('data-choice="trim"');
+  });
+
+  it('saves each column back to the right content field and preserves unrelated choices and metrics', async () => {
+    const p = post(45,{experimentNote:'first',improvementNote:'second',stageNotes:{d1:'third',d2:'fourth'},
+      planningPin:true,experiments:{trim:'B',other:'C'}});
+    await savePosts([p],{touch:false});
+    const fields = ['first',' new idea ','','day two'].map(value => ({value}));
+    const patch = notePatch(p,fields,[{value:'A',dataset:{choice:'trim'}}]);
+    await saveNote(p,patch);
+    const stored = await getPost(p.id);
+    expect(stored).toMatchObject({experimentNote:'first',improvementNote:'new idea',planningPin:true,
+      experiments:{trim:'A',other:'C'},d1:p.d1,d2:p.d2});
+    expect(stored.stageNotes).toEqual({d2:'day two'});
+    await savePosts([{...stored,experimentNote:'from detail',improvementNote:'combined'}]);
+    const html = noteRow(await getPost(p.id),experiments,true);
+    expect(html).toMatch(/nb-s0[\s\S]*from detail[\s\S]*nb-s1[\s\S]*combined/);
   });
 
   it('counts recurring topics once per post without inferring experimental choices', () => {
