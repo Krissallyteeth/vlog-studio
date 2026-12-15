@@ -2,33 +2,53 @@ import { uid, now } from '../lib/ids.js';
 import { ideaRecords, putMany, deleteOne } from './db.js';
 import { notifyChanged } from './store.js';
 
+export function newIdeaItem() {
+  return {text:'',done:false};
+}
+
 export function newIdea() {
-  return { key:'idea:' + uid(), topic:'', text:'', done:false, createdAt:now() };
+  return {key:'idea:' + uid(), topic:'', items:[newIdeaItem()], createdAt:now()};
 }
 
 export function compareIdeas(a,b) {
-  return Number(a.done) - Number(b.done) || b.createdAt - a.createdAt || a.key.localeCompare(b.key);
+  const complete = idea => idea.items.every(item => item.done);
+  return Number(complete(a)) - Number(complete(b)) || b.createdAt - a.createdAt || a.key.localeCompare(b.key);
+}
+
+// Keep insertion order in storage, even when completed items move down on screen.
+export function ideaChecklist(items,filter) {
+  const open = items.filter(item => !item.done);
+  const done = items.filter(item => item.done);
+  return {
+    all:items.length, open:open.length, done:done.length,
+    visible:filter === 'open' ? open : filter === 'done' ? done : [...open,...done]
+  };
 }
 
 export async function listIdeas() {
-  return (await ideaRecords())
-    .filter(row => typeof row.value?.text === 'string')
-    .map(({key,value,updatedAt}) => {
-      // Display legacy one-line notes as topics without rewriting stored records.
-      const legacyTitle = typeof value.topic !== 'string' && !/[\r\n]/.test(value.text);
-      return {
-        key, topic:legacyTitle ? value.text : value.topic ?? '', text:legacyTitle ? '' : value.text,
-        done:value.done === true, createdAt:value.createdAt ?? updatedAt, updatedAt
-      };
-    })
-    .sort(compareIdeas);
+  const ideas = [];
+  for (const {key,value,updatedAt} of await ideaRecords()) {
+    const base = {key,createdAt:value?.createdAt ?? updatedAt,updatedAt};
+    const topic = typeof value?.topic === 'string' ? value.topic : '';
+    if (Array.isArray(value?.items) && value.items.length &&
+        value.items.every(item => typeof item?.text === 'string' && typeof item.done === 'boolean')) {
+      ideas.push({...base,topic,items:value.items});
+    } else if (typeof value?.text === 'string') {
+      // Both legacy formats are displayed as one item without rewriting storage.
+      const titleOnly = typeof value.topic !== 'string' && !/[\r\n]/.test(value.text);
+      ideas.push({...base,topic:titleOnly ? value.text : topic,
+        items:[{text:titleOnly ? '' : value.text,done:value.done === true}]});
+    }
+  }
+  return ideas.sort(compareIdeas);
 }
 
-// One synced meta record per idea. Keep the draft if a newer revision arrived during typing.
+// One synced record per topic. Snapshot mutable items before an asynchronous write.
 export async function saveIdea(idea, origin) {
-  const write = async ({key,topic,text,done,createdAt,updatedAt}) => {
+  const write = async ({key,createdAt,updatedAt}) => {
     const at = now();
-    await putMany('meta', [{key, value:{topic,text,done,createdAt}, updatedAt:at}], new Map([[key,updatedAt]]));
+    const value = {topic:idea.topic, items:idea.items.map(({text,done}) => ({text,done})), createdAt};
+    await putMany('meta', [{key,value,updatedAt:at}], new Map([[key,updatedAt]]));
     Object.assign(idea,{key,createdAt,updatedAt:at});
   };
   let copied = false;
@@ -36,7 +56,7 @@ export async function saveIdea(idea, origin) {
     await write(idea);
   } catch (err) {
     if (err.message !== 'aborted') throw err;
-    await write({...newIdea(),topic:idea.topic,text:idea.text,done:idea.done});
+    await write(newIdea());
     copied = true;
   }
   notifyChanged(origin);

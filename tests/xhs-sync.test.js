@@ -60,19 +60,20 @@ describe('xhs sync between devices', () => {
   });
 
   it('syncs independent idea cells, multiline edits and deletions without creating posts', async () => {
-    const a = {...newIdea(),topic:'Initial',text:'First\n\n第二行'};
-    const b = {...newIdea(),text:'Second'};
+    const a = {...newIdea(),topic:'Initial',items:[{text:'First\n\n第二行',done:false}]};
+    const b = {...newIdea(),items:[{text:'Second',done:false}]};
     await saveIdea(a);
     await saveIdea(b);
     await xhsRound(server,user);
     await freshDevice();
     await xhsRound(server,user);
     const [second,first] = await listIdeas();
-    expect([second.text,first.text]).toEqual([b.text,a.text]);
+    expect([second.items,first.items]).toEqual([b.items,a.items]);
     expect(first.topic).toBe('Initial');
     first.topic = 'Revised';
-    first.done = true;
-    first.text += '\nChanged';
+    first.items.push({text:'Other',done:false});
+    first.items[0].done = true;
+    first.items[0].text += '\nChanged';
     await saveIdea(first);
     await deleteIdea(second);
     await xhsRound(server,user);

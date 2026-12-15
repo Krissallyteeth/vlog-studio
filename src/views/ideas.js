@@ -4,30 +4,43 @@ import { navigate, settleScroll } from '../router.js';
 import { $, confirmDialog, esc, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { planningTabs } from '../ui/layout.js';
-import { compareIdeas, newIdea, listIdeas, saveIdea, deleteIdea } from '../xhs/ideas.js';
+import { compareIdeas, ideaChecklist, newIdea, newIdeaItem, listIdeas, saveIdea, deleteIdea } from '../xhs/ideas.js';
 import { onXhsChange } from '../xhs/store.js';
 import { xhsPage } from './xhs/shell.js';
 
 let ideaFilter = 'all';
 
+function ideaField(name,text,title) {
+  const label = t('ideas.' + name);
+  const value = esc(text);
+  return `<div class="nb-value idea-${name}">
+    <span aria-hidden="true">${value}</span>
+    <textarea rows="1" name="${name}" aria-label="${esc(title)} · ${esc(label)}" placeholder="${esc(label)}">\n${value}</textarea>
+  </div>`;
+}
+
+function ideaRow(item,title,n) {
+  const label = title + ' · ' + t('ideas.item',{n});
+  return `<li class="idea-row">
+    <label class="idea-check">
+      <input type="checkbox" aria-label="${esc(label)} · ${esc(t('ideas.done'))}" ${item.done ? 'checked' : ''}>
+    </label>
+    ${ideaField('text',item.text,label)}
+    <button type="button" class="icon-btn text-muted" data-remove aria-label="${esc(label)} · ${esc(t('common.delete'))}">${icon('trash','size-4')}</button>
+  </li>`;
+}
+
 export function ideaCell(idea, n) {
   const title = t('ideas.label',{n});
-  const field = name => {
-    const label = t('ideas.' + name);
-    const value = esc(idea[name]);
-    return `<div class="nb-value idea-${name}">
-      <span aria-hidden="true">${value}</span>
-      <textarea rows="1" name="${name}" aria-label="${esc(title)} · ${esc(label)}" placeholder="${esc(label)}">\n${value}</textarea>
-    </div>`;
-  };
   return `<li class="idea-cell">
-    ${field('topic')}
-    <label class="idea-check">
-      <input type="checkbox" aria-label="${esc(title)} · ${esc(t('ideas.done'))}" ${idea.done ? 'checked' : ''}>
-      <span>${esc(t('ideas.done'))}</span>
-    </label>
-    ${field('text')}
-    <button type="button" class="icon-btn text-muted" data-remove aria-label="${esc(title)} · ${esc(t('common.delete'))}">${icon('trash','size-4')}</button>
+    <div class="idea-name">
+      ${ideaField('topic',idea.topic,title)}
+      <span class="text-xs text-muted" data-progress></span>
+    </div>
+    <div class="idea-items">
+      <ul data-items>${idea.items.map((item,i) => ideaRow(item,title,i+1)).join('')}</ul>
+      <button type="button" class="idea-add" data-add-item>${icon('plus','size-4')}${esc(t('ideas.addItem'))}</button>
+    </div>
     <div role="alert" class="col-span-full text-xs text-danger" hidden>
       <span></span> <button type="button" class="link-btn" data-retry>${esc(t('nb.retry'))}</button>
       <button type="button" class="link-btn" data-discard>${esc(t('nb.discard'))}</button>
@@ -65,14 +78,25 @@ export async function renderIdeas({isCurrent,keepY}) {
   const cells = new Map();
   const filters = root.querySelectorAll('[data-filter]');
   function arrange() {
-    const counts = {all:cells.size,open:0,done:0};
-    // Move existing nodes so unsaved edits and their writers stay together.
-    const rows = [...cells].sort((a,b) => compareIdeas(a[1],b[1]));
-    rows.forEach(([cell,idea],i) => {
-      const state = idea.done ? 'done' : 'open';
-      counts[state]++;
-      cell.hidden = ideaFilter !== 'all' && state !== ideaFilter;
-      cell.classList.toggle('is-done',idea.done);
+    const counts = {all:0,open:0,done:0};
+    // Reuse editors and their draft writers across sorting and filtering.
+    const groups = [...cells].sort((a,b) => compareIdeas(a[1].idea,b[1].idea));
+    groups.forEach(([cell,{idea,rows,items}],i) => {
+      const result = ideaChecklist(idea.items,ideaFilter);
+      for (const key of Object.keys(counts)) counts[key] += result[key];
+      cell.hidden = !result.visible.length;
+      const progress = $('[data-progress]',cell);
+      progress.hidden = result.all < 2;
+      progress.textContent = `${t('ideas.done')} ${result.done}/${result.all}`;
+      const visible = new Set(result.visible);
+      for (const [item,row] of rows) {
+        row.hidden = !visible.has(item);
+        row.classList.toggle('is-done',item.done);
+      }
+      result.visible.forEach((item,j) => {
+        const row = rows.get(item);
+        if (items.children[j] !== row) items.insertBefore(row,items.children[j] ?? null);
+      });
       if (list.children[i] !== cell) list.insertBefore(cell,list.children[i] ?? null);
     });
     for (const button of filters) {
@@ -112,9 +136,11 @@ export async function renderIdeas({isCurrent,keepY}) {
   function insert(idea, prepend = false) {
     list.insertAdjacentHTML(prepend ? 'afterbegin' : 'beforeend',ideaCell(idea,++seq));
     const cell = prepend ? list.firstElementChild : list.lastElementChild;
-    cells.set(cell,idea);
-    const fields = cell.querySelectorAll('textarea');
-    const check = $('input',cell);
+    const title = t('ideas.label',{n:seq});
+    const topic = $('textarea[name=topic]',cell);
+    const items = $('[data-items]',cell);
+    const rows = new Map();
+    cells.set(cell,{idea,rows,items});
     const error = $('[role=alert]',cell);
     const writer = draftSaver(idea,async record => {
       if (await saveIdea(record,origin)) {
@@ -135,10 +161,10 @@ export async function renderIdeas({isCurrent,keepY}) {
       if (key === 'saved') queueMicrotask(refresh);
     });
     writers.set(writer,'idle');
-    for (const field of fields) {
+    function bindField(field,patch) {
       field.oninput = e => {
         field.previousElementSibling.textContent = field.value;
-        writer.update({[field.name]:field.value},e.isComposing);
+        writer.update(patch(field.value),e.isComposing);
       };
       field.addEventListener('compositionend',field.oninput);
       field.onblur = () => {
@@ -146,12 +172,38 @@ export async function renderIdeas({isCurrent,keepY}) {
         setTimeout(refresh,0);
       };
     }
-    check.onchange = () => {
-      writer.update({done:check.checked});
+    bindField(topic,value => ({topic:value}));
+
+    function bindItem(item,row) {
+      rows.set(item,row);
+      const check = $('input',row);
+      bindField($('textarea',row),value => {
+        item.text = value;
+        return {items:idea.items};
+      });
+      check.onchange = () => {
+        item.done = check.checked;
+        writer.update({items:idea.items});
+        arrange();
+        writer.flush();
+        const target = row.hidden ? $('.idea-filters [aria-pressed="true"]',root) : check;
+        target.focus({preventScroll:true});
+      };
+      $('[data-remove]',row).onclick = () => remove(item,row);
+    }
+    idea.items.forEach((item,i) => bindItem(item,items.children[i]));
+    let serial = idea.items.length;
+    $('[data-add-item]',cell).onclick = () => {
+      if (ideaFilter === 'done') ideaFilter = 'all';
+      const item = newIdeaItem();
+      items.insertAdjacentHTML('beforeend',ideaRow(item,title,++serial));
+      const row = items.lastElementChild;
+      bindItem(item,row);
+      writer.update({items:[...idea.items,item]});
       arrange();
-      writer.flush();
-      const target = cell.hidden ? $('[aria-pressed="true"]',$('.idea-filters',root)) : check;
-      target.focus({preventScroll:true});
+      const field = $('textarea',row);
+      field.focus({preventScroll:true});
+      field.scrollIntoView({block:'nearest'});
     };
     $('[data-retry]',cell).onclick = writer.flush;
     $('[data-discard]',cell).onclick = () => {
@@ -159,15 +211,25 @@ export async function renderIdeas({isCurrent,keepY}) {
       external = true;
       refresh();
     };
-    $('[data-remove]',cell).onclick = async () => {
+    async function remove(item,row) {
+      if (dialog) return;
       dialog = true;
+      const last = idea.items.length === 1;
       try {
-        const message = [idea.topic,idea.text].join('\n').trim();
-        if (message && !await confirmDialog({title:t('ideas.delete'),message:message.slice(0,100),
+        const message = [idea.topic,item.text].join('\n').trim();
+        if ((message || item.done) && !await confirmDialog({
+          title:t(last ? 'ideas.last' : 'ideas.delete'),message:message.slice(0,100),
           confirmText:t('common.delete'),danger:true})) return;
         if (!isCurrent()) return;
-        for (const field of fields) field.readOnly = true;
-        check.disabled = true;
+        if (!last) {
+          rows.delete(item);
+          row.remove();
+          writer.update({items:idea.items.filter(other => other !== item)});
+          arrange();
+          await writer.flush();
+          return;
+        }
+        cell.inert = true;
         if (!await writer.flush()) return;
         await deleteIdea(idea,origin);
         writers.delete(writer);
@@ -179,14 +241,13 @@ export async function renderIdeas({isCurrent,keepY}) {
         if (err.message === 'aborted') external = true;
         toast(err.message === 'aborted' ? t('ideas.changed') : t('common.deleteFailed',{msg:err.message}),{tone:'error'});
       } finally {
-        for (const field of fields) field.readOnly = false;
-        check.disabled = false;
+        cell.inert = false;
         dialog = false;
         refresh();
       }
-    };
-    if (prepend) writer.update({text:''});
-    return fields[0];
+    }
+    if (prepend) writer.update({topic:''});
+    return topic;
   }
 
   for (const idea of ideas) insert(idea);
