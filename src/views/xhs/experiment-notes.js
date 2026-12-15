@@ -39,7 +39,7 @@ export function noteRow(p, experiments, full, editing = false) {
     const title = `${label(i)} · ${esc(p.title)}`;
     const editor = `<textarea class="textarea" name="note${i}" rows="3" maxlength="1000" aria-label="${title}">${esc(v)}</textarea>`;
     const view = `<button type="button" data-inline="${i}" class="nb-value" aria-label="${title} · ${esc(v || t('nb.edit'))}">
-      ${v ? `<span class="${full ? 'whitespace-pre-wrap' : 'nb-clip'}">${esc(v)}</span>` : `<span class="nb-blank">＋ ${tx('nb.add')}</span>`}</button>`;
+      ${v ? `<span class="whitespace-pre-wrap${full ? '' : ' nb-clip'}">${esc(v)}</span>` : `<span class="nb-blank">＋ ${tx('nb.add')}</span>`}</button>`;
     const tags = i ? '' : editing ? `<div class="nb-selects">${expChoices(p,experiments)}</div>`
       : choices ? `<div class="nb-chips">${choices}</div>` : '';
     return `<div role="cell" class="nb-field nb-s${i}"><b class="nb-mobile">${label(i)}</b>${editing ? editor : view}${tags}</div>`;

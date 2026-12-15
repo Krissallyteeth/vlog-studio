@@ -82,6 +82,18 @@ describe('one shared post record', () => {
     expect(noteEditor(p,experiments)).toContain('data-choice="trim"');
   });
 
+  it('preserves manual line breaks and blank lines in all four cells in both modes', () => {
+    const p = post(47);
+    const fields = ['memo','fix','one','two'].map(key => ({value: key + '\n\n- next line'}));
+    const saved = normalizePost({ ...p, ...notePatch(p,fields,[]) });
+    for (const full of [false,true]) {
+      const html = noteRow(saved,experiments,full);
+      for (const {value} of fields) {
+        expect(html).toContain(`<span class="whitespace-pre-wrap${full ? '' : ' nb-clip'}">${value}</span>`);
+      }
+    }
+  });
+
   it('saves each column back to the right content field and preserves unrelated choices and metrics', async () => {
     const p = post(45,{experimentNote:'first',improvementNote:'second',stageNotes:{d1:'third',d2:'fourth'},
       planningPin:true,experiments:{trim:'B',other:'C'}});
