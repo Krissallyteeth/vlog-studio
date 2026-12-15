@@ -1,3 +1,5 @@
+import { draftSaver } from '../../data/draft-saver.js';
+import { planningTabs } from '../../ui/layout.js';
 import { t } from '../../i18n/index.js';
 import { navigate, settleScroll } from '../../router.js';
 import { $, $$, autoGrow, esc, openSheet, toast } from '../../ui/dom.js';
@@ -198,40 +200,11 @@ export function mountPlanning(pane) {
 }
 
 
-// Save each post against its last successful stamp. A later edit can arrive during a write.
-export function noteSaver(post, origin, status, delay = 650) {
-  let timer, running, dirty = false;
-  async function write() {
-    try {
-      while (dirty) {
-        dirty = false;
-        status('saving');
-        const saved = await saveNote(post, {}, origin);
-        post.updatedAt = saved.updatedAt;
-      }
-      status('saved');
-      return true;
-    } catch (error) {
-      dirty = true;
-      status('error',error);
-      return false;
-    } finally {
-      running = null;
-    }
-  }
-  function flush() {
-    clearTimeout(timer);
-    if (!running && dirty) running = write();
-    return running || Promise.resolve(true);
-  }
-  function update(patch, composing = false) {
-    Object.assign(post,patch);
-    dirty = true;
-    clearTimeout(timer);
-    status('pending');
-    if (!composing) timer = setTimeout(flush,delay);
-  }
-  return { update, flush, pending:() => dirty || !!running };
+export function noteSaver(post, origin, status, delay) {
+  return draftSaver(post, async () => {
+    const saved = await saveNote(post, {}, origin);
+    post.updatedAt = saved.updatedAt;
+  }, status, delay);
 }
 
 function bindInline(rows, posts, refresh, afterSave) {
@@ -359,7 +332,7 @@ export async function renderNotes({ isCurrent, keepY }) {
   if (!posts.some(hasMemo)) filters.showEmpty = true;
   const select = (key, values, title) => `<select class="input" data-filter="${key}" aria-label="${tx('nb.' + key)}">${options(['',...values],filters[key],v => v ? title(v) : t('nb.' + key))}</select>`;
   const root = xhsPage({ nav:'home',wide:true,title:t('nb.title'),body:`
-    <nav class="segmented segmented-2 mb-4 max-w-md"><a class="seg" href="#/">${tx('nb.plan')}</a><a class="seg is-active" aria-current="page" href="#/experiments">${tx('nb.title')}</a></nav>
+    ${planningTabs('experiments')}
     <div class="nb-tools">
       <div class="segmented grid-cols-5" data-tabs>${['all','stage','improve','next','pins'].map(tab => `<button class="seg" data-tab="${tab}">${tx('nb.' + tab)} <span></span></button>`).join('')}</div>
       <input class="input" type="search" value="${esc(filters.q)}" aria-label="${tx('nb.search')}" placeholder="${tx('nb.search')}" data-query>

@@ -5,7 +5,7 @@ import { projectProgress } from '../lib/progress.js';
 import { filterProjects, sortProjects } from '../lib/sort.js';
 import { $, actionSheet, confirmDialog, esc, openSheet, toast } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
-import { HOME_NAV, bottomNav, mount, offlineBadge } from '../ui/layout.js';
+import { HOME_NAV, bottomNav, mount, offlineBadge, planningTabs } from '../ui/layout.js';
 import { swipeRows } from '../ui/swipe.js';
 import { navigate } from '../router.js';
 import { getSyncState, onRemoteChange, onSyncState } from '../data/sync.js';
@@ -177,7 +177,7 @@ export async function renderHome({ isCurrent }) {
         </div>
       </header>
       <main class="page-main">
-        <nav class="segmented segmented-2 mb-3"><a class="seg is-active" aria-current="page" href="#/">${esc(t('nb.plan'))}</a><a class="seg" href="#/experiments">${esc(t('nb.title'))}</a></nav>
+        ${planningTabs('')}
         ${
           needsBackup
             ? `<a href="#/settings" class="notice mb-4">

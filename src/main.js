@@ -20,6 +20,7 @@ route(/^\/settings$/, (_, ctx) => renderSettings(ctx));
 // 小红书 performance screens (loaded on demand so the planning app stays light).
 route(/^\/data(?:\/([a-z]+))?(?:\/([^/]+))?$/, async (params, ctx) => (await import('./views/xhs/data.js')).renderData(params, ctx));
 route(/^\/import$/, async (_, ctx) => (await import('./views/xhs/import.js')).renderImport(ctx));
+route(/^\/ideas$/, async (_, ctx) => (await import('./views/ideas.js')).renderIdeas(ctx));
 route(/^\/experiments$/, async (_, ctx) => (await import('./views/xhs/experiment-notes.js')).renderNotes(ctx));
 route(/^\/xhs$/, async (_, ctx) => (await import('./views/xhs/dashboard.js')).renderDashboard(ctx));
 route(/^\/xhs\/baseline$/, async (_, ctx) => (await import('./views/xhs/dashboard.js')).renderBaseline(ctx));

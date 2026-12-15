@@ -51,7 +51,8 @@ async function run(names, mode, work) {
     const tx = db.transaction([names].flat(), mode);
     let result;
     tx.oncomplete = () => resolve(result);
-    tx.onerror = () => reject(tx.error);
+    // A deliberate stale-write abort can fire request errors before onabort, with tx.error still null.
+    tx.onerror = () => { if (tx.error) reject(tx.error); };
     tx.onabort = () => reject(tx.error ?? new Error('aborted'));
     const stores = [names].flat().map((n) => tx.objectStore(n));
     const req = work(Array.isArray(names) ? stores : stores[0]);
@@ -96,9 +97,14 @@ export const putMany = (store, list, expectedStamps) =>
     }
   });
 
-export const deleteOne = (store, id) =>
+export const deleteOne = (store, id, expectedStamp) =>
   run(KIND[store] ? [store, 'outbox'] : store, 'readwrite', (stores) => {
     const [s, o] = Array.isArray(stores) ? stores : [stores];
+    if (expectedStamp !== undefined) {
+      s.get(id).onsuccess = e => {
+        if (e.target.result?.updatedAt !== expectedStamp) s.transaction.abort();
+      };
+    }
     s.delete(id);
     if (o && queued(store, id)) o.put(entry(store, id, true, now()));
   });
@@ -190,6 +196,9 @@ export async function closeXhsDB() {
   (await dbPromise.catch(() => null))?.close();
   dbPromise = null;
 }
+
+export const ideaRecords = () => run('meta', 'readonly', s =>
+  s.getAll(IDBKeyRange.bound('idea:', 'idea:\uffff')));
 
 // A separate synced meta record per recommendation avoids replacing unrelated trials.
 const trialPrefix = 'trial:';

@@ -10,6 +10,13 @@ export function mount(html) {
   return root;
 }
 
+export function planningTabs(active) {
+  const tabs = [['ideas','ideas.title'], ['', 'nb.plan'], ['experiments', 'nb.title']];
+  return `<nav class="segmented segmented-3 plan-tabs mb-3">
+    ${tabs.map(([path,key]) => `<a class="seg${path === active ? ' is-active' : ''}" ${path === active ? 'aria-current="page"' : ''} href="#/${path}">${esc(t(key))}</a>`).join('')}
+  </nav>`;
+}
+
 /** Fixed bottom navigation. items: [{ id, label, zh?, icon, href }] */
 export function bottomNav(items, activeId) {
   return `

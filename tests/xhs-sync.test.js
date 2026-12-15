@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { closeXhsDB, getAll, getOutbox, setMetaValue } from '../src/xhs/db.js';
 import { deletePost, listPosts, savePosts } from '../src/xhs/store.js';
 import { changeFollower, listFollowers } from '../src/xhs/followers.js';
+import { newIdea, listIdeas, saveIdea, deleteIdea } from '../src/xhs/ideas.js';
 import { xhsRound } from '../src/xhs/sync-xhs.js';
 
 // Synthetic data only. A tiny in-memory stand-in for the Supabase table + push_xhs RPC.
@@ -56,6 +57,26 @@ describe('xhs sync between devices', () => {
   beforeEach(async () => {
     server = fakeServer();
     await freshDevice();
+  });
+
+  it('syncs independent idea cells, multiline edits and deletions without creating posts', async () => {
+    const a = {...newIdea(),text:'First\n\n第二行'};
+    const b = {...newIdea(),text:'Second'};
+    await saveIdea(a);
+    await saveIdea(b);
+    await xhsRound(server,user);
+    await freshDevice();
+    await xhsRound(server,user);
+    const [second,first] = await listIdeas();
+    expect([second.text,first.text]).toEqual([b.text,a.text]);
+    first.text += '\nChanged';
+    await saveIdea(first);
+    await deleteIdea(second);
+    await xhsRound(server,user);
+    await freshDevice();
+    await xhsRound(server,user);
+    expect(await listIdeas()).toEqual([first]);
+    expect(await listPosts()).toEqual([]);
   });
 
   it('syncs independent account snapshots, date corrections and deletions', async () => {
