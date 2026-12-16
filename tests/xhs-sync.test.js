@@ -98,6 +98,21 @@ describe('xhs sync between devices', () => {
     expect((await listIdeas())[0].items).toEqual([c,b,a]);
   });
 
+  it('syncs the dated terms on the right post and propagates removal', async () => {
+    const history = [{date:'2026-01-03',terms:[{term:'sample',count:4}]}];
+    await savePosts([post('p','Sample','2026-01-01',{searchTraffic:history})]);
+    await xhsRound(server,user);
+    await freshDevice();
+    await xhsRound(server,user);
+    const [saved] = await listPosts();
+    expect(saved.searchTraffic).toEqual(history);
+    await savePosts([{...saved,updatedAt:saved.updatedAt+1,searchTraffic:[]}],{touch:false});
+    await xhsRound(server,user);
+    await freshDevice();
+    await xhsRound(server,user);
+    expect((await listPosts())[0].searchTraffic).toEqual([]);
+  });
+
   it('syncs independent account snapshots, date corrections and deletions', async () => {
     await changeFollower(null, { date:'2024-01-01', count:82 });
     await xhsRound(server, user);

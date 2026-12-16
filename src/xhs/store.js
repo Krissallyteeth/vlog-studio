@@ -1,3 +1,4 @@
+import { normalizeSearchTraffic } from './search-traffic.js';
 import { uid } from '../lib/ids.js';
 import { DEFAULT_CONTENT_TYPES, INPUT_METRICS, VALIDITY } from './metrics.js';
 import { buildBaseline } from './stats.js';
@@ -201,6 +202,7 @@ export function normalizePost(raw = {}, now = Date.now()) {
     d1Meta: noteMeta(raw.d1Meta, raw.d1),
     d2Meta: noteMeta(raw.d2Meta, raw.d2),
     checkpoints: normalizePoints(raw.checkpoints),
+    searchTraffic: normalizeSearchTraffic(raw.searchTraffic),
     source: raw.source ?? null, // { file, sheet, row, importedAt, cells: { col: { v, f, w } } }
     screenshots: Array.isArray(raw.screenshots) ? raw.screenshots.filter((x) => typeof x === 'string') : [],
     createdAt: num(raw.createdAt) ?? now,
