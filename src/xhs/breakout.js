@@ -1,7 +1,7 @@
 import { windowOf, comparable } from './growth.js';
 import { addDays, isValidDate } from '../lib/dates.js';
 import { FORMATS, isValidRecord, noteFormat } from './note-format.js';
-import { checkpointDays, dayValues, pointsTrend } from './checkpoints.js';
+import { dayValues, pointsTrend } from './checkpoints.js';
 import { median } from './stats.js';
 
 const eligible = (p, stage) => p[stage]?.views > 0 && Number.isFinite(p[stage]?.newFollowers);
@@ -54,7 +54,8 @@ export function followUpState(post, today) {
 // Historical achievement uses only earlier posts. Live ranks include later posts and ties.
 // Totals can include ads. These badges never change the advertising decision.
 export const HIT_MIN = 5;
-const hitDays = [2, ...checkpointDays];
+// Longer tracking does not change the D+2 through D+6 comparison window.
+const hitDays = [2, 3, 4, 5, 6];
 function reading(p, day) {
   if (!isValidRecord(p) || !isValidDate(p.date)) return null;
   const r = day === 2 ? p.d2 : dayValues(p, addDays(p.date,day));

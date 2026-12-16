@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { closeXhsDB, getAll, getOutbox, setMetaValue } from '../src/xhs/db.js';
+import { closeXhsDB, getAll, getOutbox, putCheckpoint, setMetaValue } from '../src/xhs/db.js';
 import { deletePost, listPosts, savePosts } from '../src/xhs/store.js';
 import { changeFollower, listFollowers } from '../src/xhs/followers.js';
 import { moveIdeaItem, newIdea, listIdeas, saveIdea, deleteIdea } from '../src/xhs/ideas.js';
@@ -96,6 +96,23 @@ describe('xhs sync between devices', () => {
     await freshDevice();
     await xhsRound(server,user);
     expect((await listIdeas())[0].items).toEqual([c,b,a]);
+  });
+
+  it('syncs D+9 beside the previous readings while keeping the screenshot local', async () => {
+    const earlier = {at:'2025-02-05T09:30',kind:'live',values:{views:40}};
+    const [p] = await savePosts([post('p','Sample','2025-01-28',{checkpoints:[earlier]})]);
+    const cutoff = {at:'2025-02-06T00:00',kind:'cutoff',values:{newFollowers:0}};
+    const live = {at:'2025-02-06T09:00',kind:'live',values:{views:50}};
+    const shot = {id:'p/D+9/test',postId:p.id,stage:'D+9',blob:new Blob(['test'])};
+    await putCheckpoint({...p,checkpoints:[...p.checkpoints,cutoff,live],screenshots:[shot.id],
+      updatedAt:p.updatedAt+1},[shot],p.updatedAt);
+    expect(await getAll('shots')).toHaveLength(1);
+    await xhsRound(server,user);
+    await freshDevice();
+    await xhsRound(server,user);
+    const [synced] = await listPosts();
+    expect(synced.checkpoints).toMatchObject([earlier,cutoff,live]);
+    expect(await getAll('shots')).toHaveLength(0);
   });
 
   it('syncs the dated terms on the right post and propagates removal', async () => {

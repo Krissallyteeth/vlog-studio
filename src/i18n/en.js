@@ -2653,7 +2653,7 @@ export default {
   "br.note": "Traffic, audience or capture notes",
   "br.files": "Capture images (stored in this browser)",
   "br.photoDay": "Upload {day} photos",
-  "br.photoTitle": "Record D+3 to D+6 from screenshots",
+  "br.photoTitle": "Record D+3 to D+9 from screenshots",
   "br.photoReview": "Use the capture time for metrics marked 实时 and the platform cutoff for the others. Open a photo to check the numbers before saving.",
   "br.reading": "Reading screenshot {n} of {total}",
   "br.readDone": "Read {n} metrics. Review the numbers and blank fields.",

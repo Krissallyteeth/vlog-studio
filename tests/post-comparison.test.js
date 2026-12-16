@@ -81,7 +81,23 @@ it('forecasts the next checkpoint and only requests missing observations for a q
   p.checkpoints.push({at:'2025-08-16T00:00',values:{newFollowers:0}});
   expect(checkpointDue(p,'2025-08-16',true).missing).toBe('views');
   p.checkpoints.push({at:'2025-08-16T09:00',values:{views:28}});
-  expect(checkpointDue(p,'2025-08-16',true)).toBeNull();
+  expect(checkpointDue(p,'2025-08-16',true)).toMatchObject({stage:'D+7',upcoming:true});
+});
+
+it('prompts for D+9 after D+8, then stops once live views and cutoff followers are saved',()=>{
+  const p = post('tracked',{checkpoints:[
+    {at:'2025-08-18T09:00',kind:'live',values:{views:31,newFollowers:2}},
+  ]});
+  expect(checkpointDue(p,'2025-08-17',true).stage).toBe('D+7');
+  expect(checkpointDue({...p,checkpoints:[]},'2025-08-18',true).stage).toBe('D+8');
+  expect(checkpointDue(p,'2025-08-18',true)).toMatchObject({stage:'D+9',date:'2025-08-19',upcoming:true});
+  expect(checkpointDue(p,'2025-08-19',false)).toBeNull();
+  expect(checkpointDue(p,'2025-08-19',true)).toMatchObject({stage:'D+9',upcoming:false,missing:'both'});
+  p.checkpoints.push({at:'2025-08-19T00:00',kind:'cutoff',values:{newFollowers:0}});
+  expect(checkpointDue(p,'2025-08-19',true).missing).toBe('views');
+  p.checkpoints.push({at:'2025-08-19T09:00',kind:'live',values:{views:37}});
+  expect(checkpointDue(p,'2025-08-19',true)).toBeNull();
+  expect(checkpointDue(p,'2025-08-20',true)).toBeNull();
 });
 
 it('retires a first-day candidate when both day-two measures trail its previous matched group',()=>{
