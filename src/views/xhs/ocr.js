@@ -22,7 +22,7 @@ import { regionOptions } from './operating-insights.js';
 import { adInWindow } from '../../xhs/ad-report.js';
 import { xhsPage } from './shell.js';
 import { FORMATS, IMAGE_IF_PRESENT, formatHint, noteFormat } from '../../xhs/note-format.js';
-import { refineNoteAudience } from './ocr-reread.js';
+import { channelLines, refineNoteAudience } from './ocr-reread.js';
 
 /*
  * Screenshot → numbers: upload → recognise → review against the image → edit → confirm → save.
@@ -256,7 +256,10 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     state.merged = mergeResults(state.images.filter((im) => im.status === 'done').map((im) => im.result));
     // Title, publish time, data cut, peer rank, sources, audience from the same screenshots.
     const read = state.images.filter((im) => im.status === 'done' && im.lines);
-    state.extras = noteExtras(read.map((im) => im.lines));
+    const exposure = state.merged.exposure;
+    const lines = [];
+    for (const im of read) lines.push(await channelLines(im.lines, im.file));
+    state.extras = noteExtras(lines, { exposure: exposure?.status === 'ok' ? exposure.value : null });
     // Audience rows whose name or share was not read: read again from the image (city, interest …).
     if (state.extras.rows?.some((r) => !r.name || r.value == null)) {
       result.innerHTML = `<p class="card text-[14px]">${esc(t('ocr.reread'))}</p>`;

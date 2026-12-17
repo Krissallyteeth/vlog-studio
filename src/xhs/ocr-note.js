@@ -150,7 +150,7 @@ function postTime(text, day) {
  * linesPerImage → { title, snapshotAt, publishedAt, peer: { metric: { median, beat } }, sources: { home: 0.658 … },
  * audience: { gender, age, city, interest } }. Anything not read is left out (never guessed).
  */
-export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = {}) {
+export function noteExtras(linesPerImage, { year = new Date().getFullYear(), exposure = null } = {}) {
   const out = { peer: {}, sources: {}, audience: { gender: {}, age: {}, city: {}, interest: {} } };
   const ageLoose = {};
   // "数据更新至 11-07 00:00": its date is the day the screenshots were taken (to place "昨天"). The
@@ -213,17 +213,17 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
       // Audience sections.
       const sec = headOf(tx);
       if (sec) section = sec;
-      const pct = /(\d+(?:\.\d+)?)%$/.exec(tx);
+      // OCR often joins the age label and the percentage into one number.
+      const age = section === 'age' && AGES.find(x => tx.startsWith(x));
+      const pct = /(\d+(?:\.\d+)?)%$/.exec(age ? tx.slice(age.length) : tx);
       if (section === 'gender') {
         const g = /男性(\d+(?:\.\d+)?)%.*女性(\d+(?:\.\d+)?)%/.exec(tx);
         if (g) out.audience.gender = { male: p100(g[1]), female: p100(g[2]) };
-      } else if (section === 'age' && pct) {
-        const a = AGES.find((x) => tx.startsWith(x));
-        if (a) out.audience.age[a] ??= p100(pct[1]);
-      } else if (section === 'age') {
-        const a = AGES.find((x) => tx.startsWith(x));
-        const loose = a && /(\d{1,2})$/.exec(tx.slice(a.length));
-        if (loose) ageLoose[a] ??= p100(loose[1]);
+      } else if (age && pct) {
+        if (Number(pct[1]) <= 100) out.audience.age[age] ??= p100(pct[1]);
+      } else if (age) {
+        const loose = /(\d{1,2})$/.exec(tx.slice(age.length));
+        if (loose) ageLoose[age] ??= p100(loose[1]);
       }
       // Chart rows (age, city, city tier, interest): the name at the left edge (the bar after it reads
       // as junk characters), the share at the right edge.
@@ -284,7 +284,7 @@ export function noteExtras(linesPerImage, { year = new Date().getFullYear() } = 
   // "占总观看" equals that channel's share in the source list.
   // Search is not collected (the user's choice); home and video feed are.
   const channels = {};
-  const blocks = channelBlocks(linesPerImage);
+  const blocks = channelBlocks(linesPerImage, exposure);
   const place = (b, key) => {
     const { rateRaw, shareRaw, conf, sameCount, ...rest } = b;
     if (isNum(out.sources[key])) rest.shareViews = out.sources[key];
@@ -336,7 +336,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
  * 平均观看时长/点赞 · 评论/收藏. The last two are a label row over a value row in two columns; a value
  * not under its label (a smeared read) is left out.
  */
-export function channelBlocks(linesPerImage) {
+export function channelBlocks(linesPerImage, exposure = null) {
   const blocks = [];
   for (const lines of linesPerImage) {
     let b = null;
@@ -365,7 +365,12 @@ export function channelBlocks(linesPerImage) {
         b.views ??= Number(m[2]);
       }
       if ((m = /占总曝光(\d+(?:\.\d+)?)%占总观看(\d+(?:\.\d+)?)%/.exec(tx))) {
-        b.shareExposure ??= p100(m[1]);
+        if (Number(m[1]) <= 100) b.shareExposure ??= p100(m[1]);
+        // Restore a dropped decimal only when the separately read exposure counts confirm it.
+        else if (/^\d{3,4}$/.test(m[1]) && exposure > 0 && b.exposure <= exposure &&
+          Math.round(1000 * b.exposure / exposure) === Number(m[1])) {
+          b.shareExposure = Number(m[1]) / 1000;
+        }
         b.shareViews ??= p100(m[2]);
         b.shareRaw ??= m[2];
       }

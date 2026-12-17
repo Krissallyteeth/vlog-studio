@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { noteExtras } from '../src/xhs/ocr-note.js';
 import { audienceFromRows } from '../src/xhs/ocr-note.js';
 import { confirmByPeer, totalsFromChannels } from '../src/xhs/ocr-parse.js';
-import { nameFromRead, shareOf } from '../src/views/xhs/ocr-reread.js';
+import { nameFromRead, rereadChannelCounts, shareOf } from '../src/views/xhs/ocr-reread.js';
 
 // Fictional numbers only. Lines as the OCR engine gives them (spaces between characters).
 const W = (text, x0) => ({ text, bbox: { x0, y0: 0, x1: x0 + 40 * text.length, y1: 30 }, confidence: 95 });
@@ -50,6 +50,19 @@ describe('confirmByPeer', () => {
 });
 
 describe('audience charts over several screenshots', () => {
+  it('separates digits following an age label and skips impossible percentages', () => {
+    const lines = ['年龄分布', '<18 4%', '18-24 26%', '25-34 38%', '35-44 220%', '>44 10%'].map(L);
+    expect(noteExtras([lines]).audience.age).toEqual({ '<18':0.04, '18-24':0.26, '25-34':0.38, '>44':0.1 });
+  });
+
+  it('accepts a lost decimal only when channel and overall impressions agree', () => {
+    const lines = ['视频推荐 60%', '此渠道详细数据', '曝光数 360 观看数 360', '占总曝光 225% 占总观看 60%'].map(L);
+    const channel = exposure => noteExtras([lines], {exposure}).channels.videoRec;
+    expect(channel(1600).shareExposure).toBe(0.225);
+    expect(channel(1800).shareExposure).toBeUndefined();
+    expect(channel().shareExposure).toBeUndefined();
+  });
+
   it('rows above the first heading of a scrolled screenshot belong to the chart before it', () => {
     // As on the screen: the name at the left edge, the bar, the share at the right edge (900 px wide).
     const R = (name, pct) => line(W(name, 60), W('《', 230), W(pct, 790));
@@ -92,5 +105,17 @@ describe('totalsFromChannels', () => {
     expect(r.views).toMatchObject({ status: 'check', options: [{ candidate: 30, reason: 'calc' }] });
     expect(r.exposure).toBeUndefined(); // 300 ÷ 74.5–75.5% is 398–402: not one number
     expect(totalsFromChannels({ views: { status: 'ok', value: 31 } }, { home: { views: 24, shareViews: 0.8 } }).views.value).toBe(31);
+  });
+});
+
+describe('channel count repair', () => {
+  it('rereads two joined counts separately, retaining the source and rejecting uncertain digits', async () => {
+    const labels = line(W('评论',130),W('收藏',520));
+    const merged = line(W('???????????',130));
+    const lines = [L('此渠道详细数据'),L('转化率 12%'),labels,merged];
+    const fixed = await rereadChannelCounts(lines, async box => ({text:box.x0 < 300 ? '4' : '16', confidence:90}));
+    expect(noteExtras([fixed]).channels.home).toMatchObject({comments:4,favs:16});
+    expect(await rereadChannelCounts(lines, async () => ({text:'9',confidence:30}))).toBe(lines);
+    expect(lines[3]).toBe(merged);
   });
 });

@@ -127,3 +127,53 @@ export async function refineNoteAudience(extras, sources) {
   if (AGES.every((a) => age[a] != null) && Math.abs(total - 1) <= 0.021) extras.audience.age = age;
   return log;
 }
+
+// On narrow screenshots the engine may treat the two counts below 评论 / 收藏
+// as one unreadable word. Retry just those two boxes, keeping the original lines intact.
+export async function rereadChannelCounts(lines, readBox) {
+  const text = line => line.words.map(w => w.text).join('').replace(/\s/g,'');
+  let detail = false;
+  for (let i = 0; i < lines.length - 1; i++) {
+    const label = text(lines[i]);
+    if (label.includes('渠道详细')) detail = true;
+    if (/搜索热词|观众画像|性别分布/.test(label)) detail = false;
+    if (!detail || label !== '评论收藏') continue;
+    const next = lines[i+1];
+    if (next.words.length !== 1 || /\d/.test(text(next))) continue;
+    const box = next.words[0].bbox;
+    const left = lines[i].words[0]?.bbox?.x0;
+    const right = lines[i].words.find(w => w.text.includes('收'))?.bbox?.x0;
+    const gap = right - left;
+    if (!box || !(gap > 100) || Math.abs(box.x0-left) > 50 || box.x1 < right) continue;
+    const pad = Math.round(gap * 0.032);
+    const words = [];
+    for (const x of [left,right]) {
+      const bbox = {x0:x-pad,x1:x-pad+Math.round(gap/2),y0:box.y0-10,y1:box.y1+11};
+      const result = await readBox(bbox);
+      const digits = result?.text?.trim();
+      if (!(result?.confidence >= 65) || !/^\d{1,7}$/.test(digits)) break;
+      words.push({text:digits,confidence:result.confidence,bbox});
+    }
+    if (words.length === 2) {
+      const copy = lines.slice();
+      copy[i+1] = { ...next, words, text:words.map(w=>w.text).join(' ') };
+      return copy;
+    }
+  }
+  return lines;
+}
+
+export async function channelLines(lines, file) {
+  let bmp;
+  try {
+    return await rereadChannelCounts(lines, async ({x0,y0,x1,y1}) => {
+      const { recognizeLine } = await import('../../xhs/ocr-engine.js');
+      bmp ??= await createImageBitmap(file);
+      return recognizeLine(cleanCrop(bmp,x0,y0,x1,y1), { digits:true });
+    });
+  } catch {
+    return lines;
+  } finally {
+    bmp?.close?.();
+  }
+}
