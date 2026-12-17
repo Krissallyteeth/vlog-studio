@@ -24,7 +24,7 @@ export function metricGroups(list) {
  *  - the fill identifies the shooting region; a separate ring identifies ad-mixed posts
  *  - fixed median: dashed grey reference line, direct-labelled
  *  - optional second series `y2` (the natural part of a count, ad traffic taken out): square markers on the same axis
- *  - hover/focus: crosshair snaps to the nearest post, tooltip lists title, value, vs baseline
+ *  - hover/focus: mark the nearest post and keep its details outside the plot
  */
 
 // Match the legend and plot without per-chart SVG gradient IDs.
@@ -36,6 +36,12 @@ export function chartMarker({shootRegion, admixed}, x, y) {
     <circle class="chart-dot${red ? ' chart-region-red' : ''}" r="4.5"/>
     ${kr ? '<path class="chart-kr-lower" d="M-4.5 0 A4.5 4.5 0 0 0 4.5 0 Z"/>' : ''}
   </g>`;
+}
+
+// Keep the readout within the card width, outside the plot and clear of fixed bars.
+export function chartTipPosition({ x, width, tipWidth, tipHeight, above, below }) {
+  const left = Math.max(0, Math.min(x - tipWidth / 2, width - tipWidth));
+  return { left, onTop: above >= tipHeight + 8 || above > below };
 }
 
 // Another period is a labelled reference only. It must never become a chart point.
@@ -133,31 +139,55 @@ function draw(host) {
   host.innerHTML = `
     <svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(title)}">
       ${ticks.map((v) => `<line class="chart-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text class="chart-tick" x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${esc(format(v))}</text>`).join('')}
-      ${points.map((p, i) => (showLabel(i) ? `<text class="chart-tick" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p.label)}</text>` : '')).join('')}
+      ${points.map((p, i) => (showLabel(i) ? `<text class="chart-tick chart-x-tick" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p.label)}</text>` : '')).join('')}
       ${typeof baseline === 'number' ? `<line class="chart-base" x1="${pad.l}" x2="${W - pad.r}" y1="${y(baseline)}" y2="${y(baseline)}"/><text class="chart-base-label" x="${W - pad.r}" y="${y(baseline) - 5}" text-anchor="end">${esc(baselineLabel)} ${esc(format(baseline))}</text>` : ''}
+      <line class="chart-cross" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}" visibility="hidden"/>
       <path class="chart-line" d="${linePath(p => p.y)}"/>
       ${hasEstimate ? `<path class="chart-line-2" d="${linePath(organicCount)}"/>` : ''}
       ${Number.isFinite(points[selected]?.y) ? `<circle fill="none" stroke="currentColor" cx="${x(selected)}" cy="${y(points[selected].y)}" r="8"/>` : ''}
       ${points.map((p,i) => Number.isFinite(p.y2) ? `<rect class="chart-dot-2" x="${x(i)-3.5}" y="${y(p.y2)-3.5}" width="7" height="7"/>` : '').join('')}
       ${points.map((p,i) => p.milestone ? `<circle class="chart-milestone" cx="${x(i)}" cy="${y(p.y)}" r="8"/>` : '').join('')}
       ${points.map((p,i) => Number.isFinite(p.y) ? chartMarker(p,x(i),y(p.y)) : '').join('')}
-      <line class="chart-cross" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}" visibility="hidden"/>
+      <circle class="chart-focus" r="9.5" visibility="hidden"/>
       <rect class="chart-hit" x="${pad.l}" y="0" width="${W - pad.l - pad.r}" height="${H}" tabindex="0"/>
     </svg>
-    <div class="chart-tip" hidden></div>`;
+    <span class="chart-index" hidden></span>
+    <div class="chart-tip" role="status" hidden></div>`;
   const svg = host.querySelector('svg');
   const tip = host.querySelector('.chart-tip');
   const cross = host.querySelector('.chart-cross');
+  const ring = host.querySelector('.chart-focus');
+  const index = host.querySelector('.chart-index');
+  const ticksX = host.querySelectorAll('.chart-x-tick');
+  let active;
   const show = (i) => {
     const p = points[i];
-    if (!p) return;
+    if (!p || i === active) return;
+    active = i;
+    const value = Number.isFinite(p.y) ? p.y : p.y2;
+    ring.setAttribute('visibility', Number.isFinite(value) ? 'visible' : 'hidden');
+    if (Number.isFinite(value)) {
+      ring.setAttribute('cx', x(i));
+      ring.setAttribute('cy', y(value));
+    }
+    // Use the original post number even when gaps or other formats are filtered out.
+    if (!dated && p.label) {
+      index.textContent = p.label;
+      index.hidden = false;
+      const half = index.offsetWidth / 2;
+      const center = Math.max(half, Math.min(x(i), W - half));
+      index.style.left = `${center}px`;
+      ticksX.forEach(tick => {
+        tick.style.visibility = Math.abs(Number(tick.getAttribute('x')) - center) < half + 16 ? 'hidden' : '';
+      });
+    }
     cross.setAttribute('x1', x(i));
     cross.setAttribute('x2', x(i));
     cross.setAttribute('visibility', 'visible');
     tip.hidden = false;
     tip.replaceChildren();
     const strong = document.createElement('strong');
-    strong.textContent = typeof p.y === 'number' ? format(p.y) : '–';
+    strong.textContent = [!dated && p.label, Number.isFinite(p.y) ? format(p.y) : '–'].filter(Boolean).join(' · ');
     const name = document.createElement('span');
     name.textContent = p.title;
     const meta = document.createElement('span');
@@ -178,7 +208,14 @@ function draw(host) {
       note.textContent = p.note;
       tip.append(note);
     }
-    const left = Math.min(Math.max(0, x(i) - 90), W - 190);
+    const rect = svg.getBoundingClientRect();
+    const top = document.querySelector('.top-bar')?.getBoundingClientRect().bottom ?? 0;
+    const bottom = document.querySelector('.bottom-nav')?.getBoundingClientRect().top ?? window.innerHeight;
+    const {left, onTop} = chartTipPosition({
+      x:x(i), width:W, tipWidth:tip.offsetWidth, tipHeight:tip.offsetHeight,
+      above:rect.top - Math.max(0, top), below:Math.min(window.innerHeight, bottom) - rect.bottom,
+    });
+    tip.classList.toggle('is-above', onTop);
     tip.style.left = `${left}px`;
   };
   const nearest = (clientX) => {
@@ -198,7 +235,11 @@ function draw(host) {
   });
   svg.addEventListener('pointermove', (e) => show((focusIdx = nearest(e.clientX))));
   const hide = () => {
+    active = undefined;
     tip.hidden = true;
+    index.hidden = true;
+    ticksX.forEach(tick => { tick.style.visibility = ''; });
+    ring.setAttribute('visibility', 'hidden');
     cross.setAttribute('visibility', 'hidden');
   };
   svg.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hide(); });

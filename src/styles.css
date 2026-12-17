@@ -796,12 +796,23 @@
   .conclusion-label { @apply text-[12px] font-bold; color: var(--warm); }
   .chart-base { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
   .chart-base-label { fill: var(--muted); font-size: 10.5px; font-weight: 600; }
-  .chart-cross { stroke: var(--muted); stroke-width: 1; }
+  .chart-cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .chart-focus { fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none; }
+  .chart-index {
+    @apply pointer-events-none absolute -bottom-[6px] rounded-md px-1.5 text-[11px] font-bold tabular-nums;
+    transform: translateX(-50%);
+    line-height: 19px;
+    background: var(--ink);
+    color: var(--surface);
+  }
   .chart-hit { fill: transparent; outline: none; cursor: crosshair; }
   .chart-tip {
-    @apply pointer-events-none absolute top-1 z-10 flex w-[180px] flex-col rounded-[10px] border border-line bg-surface px-2.5 py-1.5 text-[12px];
+    @apply pointer-events-none absolute z-10 flex w-[320px] max-w-full flex-col rounded-[10px] border border-line bg-surface px-2.5 py-1.5 text-[12px];
+    top: calc(100% + 8px);
+    overflow-wrap: anywhere;
     box-shadow: var(--shadow);
   }
+  .chart-tip.is-above { top: auto; bottom: calc(100% + 8px); }
   .chart-tip strong { @apply text-[14px] tabular-nums; }
   .chart-legend { @apply flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted; }
   .chart-legend span { @apply inline-flex items-center gap-1.5; }
