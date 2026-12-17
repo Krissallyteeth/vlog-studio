@@ -82,7 +82,7 @@ describe('channel findings', () => {
 
 describe('ads in a stage window', () => {
   it('counts only ads started before the stage’s cut, and the natural rest of the views', () => {
-    const p = normalizePost({ id: 'a', date: '2026-10-01', d1: { views: 300 }, d2: { views: 700, newFollowers: 20 }, ads: [{ stage: 'D+1', start: '2026-10-02T10:00', spend: 60, executed: true, order: { reads: 200, follows: 12 } }] });
+    const p = normalizePost({ id: 'a', date: '2026-10-01', d1: { views: 300 }, d2: { views: 700, newFollowers: 20 }, ads: [{ stage: 'D+1', start: '2026-10-02T10:00', hours: 6, spend: 60, executed: true, order: { reads: 200, follows: 12 } }] });
     expect(adInWindow(p, 'd1').any).toBe(false);
     expect(adInWindow(p, 'd2')).toMatchObject({ any: true, reads: 200, naturalViews: 500, naturalFollowers: 8 });
   });

@@ -1,3 +1,4 @@
+import { paidFollowers } from './attribution.js';
 import { MIN_SPEND, STEP } from './ad-sizing.js';
 import { adInWindow, adOrders, goalType } from './ad-report.js';
 import { METRIC } from './metrics.js';
@@ -95,9 +96,9 @@ export function adTimeline(post, posts, baseline, { today = new Date().toISOStri
   const ads = (post.ads ?? []).filter((a) => a.executed !== false).sort((a, b) => (stageDay(a.stage) ?? 99) - (stageDay(b.stage) ?? 99));
   const first = ads[0];
   const followerAds = ads.filter((a) => goalType(a.goal) === 'follow');
-  const fol = followerAds.filter((a) => isNum(a.order?.follows) && isNum(a.spend));
+  const fol = followerAds.filter((a) => isNum(paidFollowers(a)) && isNum(a.spend));
   const complete = fol.length === followerAds.length;
-  const f = sum(fol, (a) => a.order.follows * (isNum(a.share) ? a.share : 1));
+  const f = sum(fol, (a) => paidFollowers(a) * (isNum(a.share) ? a.share : 1));
   const actual = complete && f > 0 ? Math.round((sum(fol, (a) => a.spend) / f) * 100) / 100 : null;
   // My usual price of a follower when the ad was run (orders before it).
   const firstDay = first?.start?.slice(0, 10) || (post.date && first ? day(post.date, stageDay(first.stage) ?? 1) : '');
@@ -131,10 +132,10 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const adDay = (post, a) => a.start?.slice(0, 10) || (post.date ? day(post.date, stageDay(a.stage) ?? 1) : '');
 const followAds = (post) => (post.ads ?? []).filter((a) => a.executed !== false && goalType(a.goal) === 'follow').sort((a, b) => adDay(post, a).localeCompare(adDay(post, b)));
 const costOf = (list) => {
-  const f = sum(list, (a) => a.order.follows * (isNum(a.share) ? a.share : 1));
+  const f = sum(list, (a) => paidFollowers(a) * (isNum(a.share) ? a.share : 1));
   return f > 0 ? sum(list, (a) => a.spend) / f : null;
 };
-const hasResult = (a) => !a.pending && isNum(a.order?.follows) && isNum(a.spend);
+const hasResult = (a) => !a.pending && isNum(paidFollowers(a)) && isNum(a.spend);
 
 export function followUpAd(post, posts, { today = new Date().toISOString().slice(0, 10) } = {}) {
   const ads = followAds(post);
@@ -142,7 +143,7 @@ export function followUpAd(post, posts, { today = new Date().toISOString().slice
   if (!ads.every(hasResult)) return { verdict: 'wait' };
   if (post.date && today > day(post.date, FRESH_DAYS)) return { verdict: 'late', days: FRESH_DAYS };
   const last = ads.at(-1);
-  const follows = sum(ads, (a) => a.order.follows * (isNum(a.share) ? a.share : 1));
+  const follows = sum(ads, (a) => paidFollowers(a) * (isNum(a.share) ? a.share : 1));
   const cost = costOf(ads);
   const since = adDay(post, ads[0]) || '9999';
   const before = adOrders(posts.filter((p) => p.id !== post.id)).filter((o) => o.date && o.date < since && goalType(o.goal) === 'follow' && isNum(o.metrics.follows) && isNum(o.spend));

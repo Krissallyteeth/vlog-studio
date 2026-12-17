@@ -1,3 +1,4 @@
+import { paidFollowers } from './attribution.js';
 import { orderEfficiency } from './analysis.js';
 import { adOrders, goalType } from './ad-report.js';
 import { median } from './stats.js';
@@ -48,7 +49,7 @@ export function adComment(ad, posts) {
   if (UNIT[goal]) compare('unit', eff[UNIT[goal]], past(goal, UNIT[goal]), goal);
   // 3. A 点赞收藏 order also brings some followers: their price against 关注-goal orders, so the
   //    goal can be chosen by what is wanted.
-  const follows = ad.order?.follows;
+  const follows = paidFollowers(ad);
   const spend = isNum(ad.orderSpend) ? ad.orderSpend : ad.spend;
   if (goal === 'likeFav' && isNum(follows) && isNum(spend) && spend > 0) {
     const followPrices = past('follow', 'perFollow');

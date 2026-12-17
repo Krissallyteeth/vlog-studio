@@ -197,6 +197,9 @@ export async function closeXhsDB() {
   dbPromise = null;
 }
 
+export const hypothesisRecords = () => run('meta', 'readonly', s =>
+  s.getAll(IDBKeyRange.bound('hypothesis:', 'hypothesis:\uffff')));
+
 export const ideaRecords = () => run('meta', 'readonly', s =>
   s.getAll(IDBKeyRange.bound('idea:', 'idea:\uffff')));
 

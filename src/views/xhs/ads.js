@@ -1,3 +1,5 @@
+import { paidFollowers } from '../../xhs/attribution.js';
+import { attributionHtml } from './attribution.js';
 import { BUILD, compareBuild, latestBuild, versionText } from '../../version.js';
 import { t } from '../../i18n/index.js';
 import { navigate } from '../../router.js';
@@ -80,6 +82,7 @@ export function adAnalysisSection({ posts, income, settings, baseline }, rerende
       </div>
       <p class="mt-2 text-[12px] text-muted">${esc(t('adr.costNote'))}</p>
 
+      ${attributionHtml(posts)}
       <section class="card mt-3"><h2 class="text-[16px] font-semibold">${esc(t('ins.title'))}</h2>
         ${insightList('ins', insights, { empty: t('ops.none') })}
         <p class="mt-2 text-[12px] text-muted">${esc(t('ins.note'))}</p></section>
@@ -146,7 +149,7 @@ export function adRecordsSection({ posts }, { analysisLink = true } = {}) {
           .map((h) => {
             const a = h.ad;
             const e = orderEfficiency(a);
-            const metrics = `<td class="num">${a.order.reads ?? ''}</td><td class="num">${e.likeFav ?? ''}</td><td class="num">${a.order.follows ?? ''}</td><td class="num">${esc(e.perRead == null ? '' : yuan(e.perRead))}</td><td class="num">${esc(e.perLikeFav == null ? '' : yuan(e.perLikeFav))}</td><td class="num">${esc(e.perFollow == null ? '' : yuan(e.perFollow))}</td><td class="text-[12px] text-muted">${esc(a.orderNo ? a.orderNo.slice(0, 8) : '')}</td>`;
+            const metrics = `<td class="num">${a.order.reads ?? ''}</td><td class="num">${e.likeFav ?? ''}</td><td class="num">${paidFollowers(a) ?? ''}</td><td class="num">${esc(e.perRead == null ? '' : yuan(e.perRead))}</td><td class="num">${esc(e.perLikeFav == null ? '' : yuan(e.perLikeFav))}</td><td class="num">${esc(e.perFollow == null ? '' : yuan(e.perFollow))}</td><td class="text-[12px] text-muted">${esc(a.orderNo ? a.orderNo.slice(0, 8) : '')}</td>`;
             const startCell = `<td class="tabular-nums">${esc((a.start || '').replace('T', ' '))}</td>`;
             if (!h.multi) {
               const { p, i } = h.items[0];

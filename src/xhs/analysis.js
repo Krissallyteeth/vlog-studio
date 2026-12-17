@@ -1,3 +1,4 @@
+import { paidFollowers } from './attribution.js';
 import { METRIC } from './metrics.js';
 import { WINDOW, median, relDiff, stage, validBefore } from './stats.js';
 
@@ -127,11 +128,11 @@ export function orderEfficiency(ad) {
   const isLikeFav = /点赞|收藏|赞藏/.test(goal);
   return {
     perRead: per(o.reads),
-    perFollow: isFollow ? per(o.follows) : null,
+    perFollow: isFollow ? per(paidFollowers(ad)) : null,
     perLikeFav: isLikeFav ? per(likeFav) : null,
     perProfile: per(o.profileViews),
     likeFav,
     engagement: isNum(o.exposure) && o.exposure > 0 && isNum(likeFav) ? likeFav / o.exposure : null,
-    hasReport: Object.values(o).some(isNum),
+    hasReport: paidFollowers(ad) != null || Object.values(o).some(isNum),
   };
 }

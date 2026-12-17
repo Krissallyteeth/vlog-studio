@@ -1,3 +1,4 @@
+import { paidFollowers, stageSplit } from './attribution.js';
 import { median, stage as stageOf } from './stats.js';
 import { stageDay } from './store.js';
 
@@ -32,6 +33,7 @@ export function adOrders(posts) {
     const fallback = links.map((l) => l.post.date).filter(Boolean).sort().at(-1) ?? '';
     const date = start || fallback;
     const m = Object.fromEntries(KEYS.map((k) => [k, isNum(ad.order?.[k]) ? ad.order[k] : null]));
+    m.follows = paidFollowers(ad);
     const likeFav = isNum(m.likes) || isNum(m.favorites) ? (m.likes ?? 0) + (m.favorites ?? 0) : null;
     // A multi-note order's credit is split over all its notes, linked or not.
     const credit = ad.groupKey && isNum(ad.credit) ? Math.round(ad.credit * (ad.noteCount || links.length) * 100) / 100 : sum(links, (l) => l.ad.credit);
@@ -149,18 +151,20 @@ export function postRows(posts) {
       const reads = m('reads');
       const likeFav = reported.length ? sum(reported, (a) => ((a.order?.likes ?? 0) + (a.order?.favorites ?? 0)) * share(a)) : null;
       const reportedSpend = sum(reported, (a) => a.spend);
+      const withFans = ads.filter(a => paidFollowers(a) != null);
+      const reports = ads.filter(a => isNum(a.order?.reads) || paidFollowers(a) != null).length;
       return {
         post: p,
         count: ads.length,
         spend: sum(ads, (a) => a.spend),
         estimatedShare: ads.some((a) => a.allocation === 'equal'),
         stages: ads.map((a) => a.stage || '?'),
-        reports: reported.length,
-        missingReports: ads.length - reported.length,
+        reports,
+        missingReports: ads.length - reports,
         reads: reads == null ? null : Math.round(reads),
         perRead: reads > 0 ? reportedSpend / reads : null,
         likeFav: likeFav == null ? null : Math.round(likeFav),
-        follows: m('follows') == null ? null : Math.round(m('follows')),
+        follows: withFans.length ? Math.round(sum(withFans,a => paidFollowers(a) * share(a))) : null,
         d1Views: stageOf(p).views ?? null,
         d2Views: stageOf(p, 'd2').views ?? null,
       };
@@ -321,30 +325,17 @@ export function postAdSummary(post) {
   const ads = (post.ads ?? []).filter((a) => a.executed !== false);
   if (!ads.length) return { spend: null, perFollow: null, count: 0 };
   const spend = sum(ads, (a) => a.spend);
-  const fol = ads.filter((a) => goalType(a.goal) === 'follow' && isNum(a.order?.follows));
-  const f = sum(fol, (a) => a.order.follows * (isNum(a.share) ? a.share : 1));
+  const fol = ads.filter((a) => goalType(a.goal) === 'follow' && isNum(a.spend) && paidFollowers(a) != null);
+  const f = sum(fol, (a) => paidFollowers(a) * (isNum(a.share) ? a.share : 1));
   const s = sum(fol, (a) => a.spend);
   return { spend: Math.round(spend * 100) / 100, perFollow: f > 0 ? Math.round((s / f) * 100) / 100 : null, count: ads.length };
 }
 
-/**
- * Ads that ran before a stage's data was cut (D+1: midnight after the publish day; D+2: the next
- * midnight), with what their order reports say they brought. `natural` = the stage's own count
- * minus that — an estimate: a report covers the whole order, which can run past the cut, so the
- * natural part may come out smaller than it was (never below 0).
- */
+// An order's full result can only be subtracted once the order fits inside the snapshot.
 export function adInWindow(post, which = 'd1') {
-  const cutDay = which === 'd2' ? 2 : 1;
-  const ads = (post.ads ?? []).filter((a) => a.executed !== false).filter((a) => {
-    if (a.start && post.date) return Date.parse(`${a.start.slice(0, 10)}T00:00:00Z`) < Date.parse(`${post.date}T00:00:00Z`) + cutDay * 86400000;
-    const n = stageDay(a.stage);
-    return n != null && n < cutDay;
-  });
-  const share = (a) => (isNum(a.share) ? a.share : 1);
-  const part = (k) => (ads.some((a) => isNum(a.order?.[k])) ? Math.round(sum(ads, (a) => (isNum(a.order?.[k]) ? a.order[k] * share(a) : null))) : null);
-  const reads = part('reads');
-  const follows = part('follows');
-  const s = stageOf(post, which);
-  const natural = (total, ad) => (isNum(total) && isNum(ad) ? Math.max(0, total - ad) : null);
-  return { any: ads.length > 0, spend: sum(ads, (a) => a.spend), reads, follows, naturalViews: natural(s.views, reads), naturalFollowers: natural(s.newFollowers, follows) };
+  const { ads, reads, paid, natural } = stageSplit(post,which);
+  const views = post[which]?.views;
+  return { any:ads.length > 0, spend:sum(ads,a => a.spend), reads, follows:paid,
+    naturalViews:isNum(views) && reads != null && reads <= views ? views - reads : null,
+    naturalFollowers:natural };
 }

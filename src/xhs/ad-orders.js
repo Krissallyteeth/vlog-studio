@@ -161,6 +161,21 @@ export function memoToReplace(post, ad) {
   return noStage.length === 1 ? noStage[0] : null;
 }
 
+// A results-only capture may omit the timing and billing panel. Keep known details
+// for the same single order, never earlier performance numbers from a running ad.
+function withOrderDetails(previous, ad) {
+  const sameStart = !ad.start || !previous.start || ad.start === previous.start;
+  const paid = ad.paid ?? previous.paid;
+  const consumed = ad.spend;
+  const split = consumed != null && ad.credit == null && paid != null && consumed > paid;
+  return { ...ad, stage:ad.stage || previous.stage, start:ad.start || previous.start,
+    hours:ad.hours ?? previous.hours, end:ad.end || (sameStart ? previous.end : ''),
+    goal:ad.goal || previous.goal, paid, orderAmount:ad.orderAmount ?? previous.orderAmount,
+    spend:split ? paid : consumed ?? previous.spend,
+    credit:split ? round2(consumed - paid) : ad.credit ?? (consumed == null ? previous.credit : null),
+    memo:ad.memo || previous.memo, sourceText:ad.sourceText || previous.sourceText };
+}
+
 /** True when two ad records describe the same 薯条 order. */
 export function sameOrder(a, b) {
   if (a.orderNo && b.orderNo) return a.orderNo === b.orderNo;
@@ -179,7 +194,10 @@ export function placeOrder(posts, entries) {
   const changed = new Set();
   const probe = entries[0]?.ad;
   if (!probe) return [];
+  const previous = new Map();
   for (const p of posts) {
+    const prior = probe.orderNo && p.ads.find(a => a.orderNo === probe.orderNo);
+    if (prior && prior.noteCount === 1 && probe.noteCount === 1) previous.set(p.id, prior);
     const keep = p.ads.filter((a) => !sameOrder(a, probe));
     if (keep.length !== p.ads.length) {
       p.ads = keep;
@@ -192,14 +210,16 @@ export function placeOrder(posts, entries) {
     // A record typed or imported from the workbook memo ("진행(60元)") is this order without its
     // report: the screenshot data takes its place. `replace` = the id chosen on the review screen
     // ('' = keep both); not given = the most likely memo (same D+n, or the only one with that amount).
-    const target = replace === undefined ? memoToReplace(p, ad) : memoAds(p).find((a) => a.id === replace);
+    const prior = previous.get(postId);
+    const target = prior && replace === undefined ? null :
+      replace === undefined ? memoToReplace(p, ad) : memoAds(p).find((a) => a.id === replace);
     const memo = target ? p.ads.indexOf(target) : -1;
     if (memo >= 0) {
       // Without a start time the memo's D+n stands; without 实付 the memo's amount is the real money.
       const money = ad.groupKey ? null : memoMoney(target, ad);
-      p.ads[memo] = { ...ad, ...(money ?? {}), stage: ad.stage || target.stage, id: target.id, sourceText: target.sourceText, memo: target.memo || ad.memo };
+      p.ads[memo] = { ...(ad.groupKey ? ad : withOrderDetails(target,ad)), ...(money ?? {}), stage: ad.stage || target.stage, id: target.id, sourceText: target.sourceText, memo: target.memo || ad.memo };
     }
-    else p.ads.push(ad);
+    else p.ads.push(prior ? withOrderDetails(prior,ad) : ad);
     changed.add(p);
   }
   return [...changed];

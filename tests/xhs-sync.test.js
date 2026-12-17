@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { closeXhsDB, getAll, getOutbox, putCheckpoint, setMetaValue } from '../src/xhs/db.js';
 import { deletePost, listPosts, savePosts } from '../src/xhs/store.js';
 import { changeFollower, listFollowers } from '../src/xhs/followers.js';
+import { saveHypothesis, deleteHypothesis, listHypotheses } from '../src/xhs/hypotheses.js';
 import { moveIdeaItem, newIdea, listIdeas, saveIdea, deleteIdea } from '../src/xhs/ideas.js';
 import { xhsRound } from '../src/xhs/sync-xhs.js';
 
@@ -57,6 +58,33 @@ describe('xhs sync between devices', () => {
   beforeEach(async () => {
     server = fakeServer();
     await freshDevice();
+  });
+
+  it('indexes only tagged notes and syncs new hypotheses separately from source posts', async () => {
+    const p = post('a','sample','2025-04-01',{
+      stageNotes:{d1:'[가설] First',d2:'An unmarked hypothesis'},
+      experimentNote:'假设：Test', nextExperimentNote:'Hypothesis: Next',
+      checkpoints:[{kind:'cutoff',at:'2025-04-10T00:00',values:{views:8},
+        note:'[관찰] Sample\n[가설 1 · A] One\n[가설 2 · B] Two\nNot a hypothesis'}],
+    });
+    const rows = await listHypotheses([p]);
+    expect(rows.map(r=>r.text)).toEqual(['One','Two','First','Test','Next']);
+    expect(rows[0]).toMatchObject({stage:'D+9',label:'A',evidence:'Sample'});
+    expect(await getOutbox()).toHaveLength(0);
+    await saveHypothesis(null,{text:'Manual',evidence:'Line\n\nBreak',postId:p.id});
+    await xhsRound(server,user);
+    await freshDevice();
+    await xhsRound(server,user);
+    const [item] = await listHypotheses([]);
+    expect(item).toMatchObject({text:'Manual',evidence:'Line\n\nBreak'});
+    expect((await listHypotheses([p])).find(r=>r.key).post.id).toBe(p.id);
+    await saveHypothesis(item,{text:'Changed'});
+    await expect(deleteHypothesis(item)).rejects.toThrow();
+    await deleteHypothesis((await listHypotheses([]))[0]);
+    await xhsRound(server,user);
+    await freshDevice();
+    await xhsRound(server,user);
+    expect(await listHypotheses([])).toEqual([]);
   });
 
   it('syncs independent idea cells, multiline edits and deletions without creating posts', async () => {

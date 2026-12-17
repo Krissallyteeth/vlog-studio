@@ -20,6 +20,8 @@ import { memoDuplicateOf } from '../../xhs/ad-orders.js';
 import { experimentResults, postFocus } from '../../xhs/insights.js';
 import { adTimeline } from '../../xhs/ad-advice.js';
 import { adComment } from '../../xhs/ad-comment.js';
+import { paidFollowers } from '../../xhs/attribution.js';
+import { attributionHtml } from './attribution.js';
 import { adInWindow } from '../../xhs/ad-report.js';
 import { adFlowHtml } from './ad-flow.js';
 import { emph, formatLabel, insightList } from './insight-text.js';
@@ -214,6 +216,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
       .join('')}</ul><p class="mt-1 text-[11px] text-muted">${esc(t('fmt.cmpNote'))}</p>`;
   };
   const adsHtml = () => `
+    ${attributionHtml([post],false)}
     ${post.ads.length ? `<ul class="flex flex-col gap-2">${post.ads.map((a, i) => `<li class="rounded-[12px] bg-surface-2 p-3 text-[13px]">
       <div class="flex items-start justify-between gap-2"><div><b>${esc(a.stage || '–')}</b>${a.pending ? ` <span class="badge cf-mid" title="${esc(t('ads.pendingHelp'))}">${esc(t('ads.pending'))}</span>` : ''} · ${esc(a.executed ? t('ads.executed') : t('ads.notExecuted'))} · ${esc(yuan(a.spend) || '–')}${a.credit ? ` + ${esc(t('ads.credit'))} ${esc(yuan(a.credit))}` : ''}${a.needsReview ? ` <span class="badge cf-mid">${esc(t('ads.review'))}</span>` : ''}</div>
       <button type="button" class="link-btn" data-edit-ad="${i}">${esc(t('ads.edit'))}</button></div>
@@ -454,6 +457,8 @@ export function adSheet(ad) {
         <label class="field"><span class="field-label">${esc(t('ads.expected'))}</span><input class="input" inputmode="numeric" name="expectedFollowers" value="${ad.expectedFollowers ?? ''}" /></label>
         <label class="field"><span class="field-label">${esc(t('ads.actual'))}</span><input class="input" inputmode="numeric" name="actualFollowers" value="${ad.actualFollowers ?? ''}" /></label>
       </div>
+      <label class="field"><span class="field-label">${esc(t('split.status'))}</span>
+        <select name="status" class="input">${['','running','done'].map(s => `<option value="${s}" ${ad.status === s ? 'selected' : ''}>${esc(t('split.'+(s || 'unknown')))}</option>`).join('')}</select></label>
       <fieldset class="rounded-[12px] border border-line p-3"><legend class="px-1 text-[13px] font-semibold">${esc(t('ads.orderReport'))}</legend>
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">${AD_METRICS.map(([k, names]) => `<label class="field"><span class="field-label">${esc(names[0])}</span><input class="input" inputmode="numeric" name="order.${k}" value="${ad.order?.[k] ?? ''}" /></label>`).join('')}</div>
       </fieldset>
@@ -473,7 +478,8 @@ export function adSheet(ad) {
         const f = Object.fromEntries(new FormData(form));
         const n = (v) => (String(v).trim() === '' ? null : Number(v));
         const order = Object.fromEntries(AD_METRICS.map(([k]) => [k, n(f[`order.${k}`] ?? '')]));
-        close(normalizeAd({ ...ad, ...f, stage: normalizeStage(f.stage), executed: f.executed === '1', hours: n(f.hours) ?? n(f.hoursPreset), spend: n(f.spend), budget: n(f.budget), credit: n(f.credit), expectedFollowers: n(f.expectedFollowers), actualFollowers: n(f.actualFollowers), order, needsReview: false }));
+        const pending = ad.pending && order.follows == null && n(f.actualFollowers) == null;
+        close(normalizeAd({ ...ad, ...f, pending, stage: normalizeStage(f.stage), executed: f.executed === '1', hours: n(f.hours) ?? n(f.hoursPreset), spend: n(f.spend), budget: n(f.budget), credit: n(f.credit), expectedFollowers: n(f.expectedFollowers), actualFollowers: n(f.actualFollowers), order, needsReview: false }));
       });
     },
   });
@@ -483,7 +489,7 @@ export function adSheet(ad) {
 export function orderHtml(a) {
   const e = orderEfficiency(a);
   if (!e.hasReport) return '';
-  const o = a.order;
+  const o = { ...a.order, follows:paidFollowers(a) };
   const cell = (label, v) => `<div><p class="text-[11px] text-muted">${esc(label)}</p><p class="font-semibold tabular-nums">${v ?? '–'}</p></div>`;
   const pct = (v) => (typeof v === 'number' ? `${(v * 100).toFixed(1)}%` : '?');
   const aud = a.audience;

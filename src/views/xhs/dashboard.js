@@ -1,3 +1,6 @@
+import { followerReport } from '../../xhs/attribution.js';
+import { listHypotheses } from '../../xhs/hypotheses.js';
+import { bindHypotheses } from './hypotheses.js';
 import { listFollowers } from '../../xhs/followers.js';
 import { bindFollowers } from './followers.js';
 import { listDecisions } from '../../xhs/db.js';
@@ -73,7 +76,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const imgs = all.filter(isImage);
   const shown = view === 'all' ? all : view === 'image' ? imgs : posts;
   const model = learnModel(posts, baseline, learning, { experiments: settings.experiments, trials, accountPosts: all });
-  const decisions = await listDecisions();
+  const [decisions, hypotheses] = await Promise.all([listDecisions(), listHypotheses(all)]);
   const learnLog = all.length ? await updateLearningLog(model, learning) : learning.log;
   if (!isCurrent()) return null;
   const list = ordered(shown); // the charts' points
@@ -165,8 +168,8 @@ export async function renderDashboard({ isCurrent, keepY }) {
     const r = adByPost.get(p.id);
     if (!r || !r.spend) return '';
     const goals = [...new Set((p.ads ?? []).filter((a) => a.executed !== false && a.goal).map((a) => a.goal))].join('·');
-    const follows = r.follows;
-    return t('chart.ad', { spend: yuan(r.spend), goal: goals || '–', per: follows ? t('chart.adPer', { v: yuan(r.spend / follows) }) : '' });
+    const cpf = followerReport(p)?.cpf;
+    return t('chart.ad', { spend: yuan(r.spend), goal: goals || '–', per: cpf != null ? t('chart.adPer', { v: yuan(cpf) }) : '' });
   };
   const kpi = (label, value, sub = '', cls = '') => `<div class="kpi ${cls}"><p class="kpi-label">${esc(label)}</p><p class="kpi-value">${esc(value)}</p>${sub ? `<p class="text-[11px] opacity-75">${esc(sub)}</p>` : ''}</div>`;
   const empty = !all.length;
@@ -248,7 +251,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
     title: t('dash.title'),
     sub: t('dash.sub'),
     actions: `<a href="#/ocr" class="btn btn-secondary btn-sm">${icon('scan', 'size-4')}${esc(t('nav.ocr'))}</a><a href="#/data/posts" class="btn btn-secondary btn-sm">${icon('table', 'size-4')}${esc(t('nav.data'))}</a>`,
-    body: tasks.html + (view === 'image' ? '' : weeklyHtml(posts,baseline)) + budgetHtml(all, settings.adPolicy) + (empty
+    body: '<section class="card mb-3" data-hypotheses></section>' + tasks.html + (view === 'image' ? '' : weeklyHtml(posts,baseline)) + budgetHtml(all, settings.adPolicy) + (empty
       ? `<section class="card mb-3" data-followers></section><div class="empty card"><div class="empty-icon">${icon('chart', 'size-6')}</div><p class="font-semibold">${esc(t('dash.empty'))}</p><p class="mt-1 text-[14px] text-muted">${esc(t('dash.emptyHint'))}</p><a href="#/import" class="btn btn-primary mt-4">${icon('upload', 'size-4')}${esc(t('data.import'))}</a></div>`
       : `
       ${picker ? `<div class="mb-3 flex flex-wrap items-center gap-2" id="format-view">${picker}<p class="text-[12px] text-muted">${esc(t(`nf.viewNote.${view}`))}</p></div>` : ''}
@@ -334,6 +337,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
         <div class="mt-3">${analysis.html}</div></section>`),
   });
 
+  bindHypotheses($('[data-hypotheses]', root), all, hypotheses);
   bindFollowers($('[data-followers]', root), all, manual);
   tasks.bind(root);
   comparison.bind(root);

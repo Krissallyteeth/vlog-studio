@@ -103,14 +103,14 @@ export function adInsights(posts) {
     if (isNum(a) && isNum(b) && Math.abs(a / b - 1) >= 0.3) out.push({ key: a > b ? 'trendUp' : 'trendDown', tone: a > b ? 'warn' : 'good', ref: before.length < SOLID, vars: { now: r2(a), before: r2(b), from: last[0].date } });
   }
 
-  // 7. Followers: bought vs grown on their own (follower count at each post's publish time).
+  // 7. Account net change and order results have different attribution windows.
   const fans = ordered(posts).filter((p) => isNum(p.followers) && p.date);
   if (fans.length >= 2) {
     const first = fans[0];
     const lastP = fans.at(-1);
     const growth = lastP.followers - first.followers;
     const bought = sum(orders.filter((o) => o.date && o.date >= first.date && o.date < lastP.date), (o) => o.metrics.follows);
-    if (growth > 0 && bought > 0) out.push({ key: 'followerSplit', tone: 'info', ref: false, vars: { growth, bought: Math.min(bought, growth), organic: Math.max(0, growth - bought), share: Math.round((Math.min(bought, growth) / growth) * 100), from: first.date, to: lastP.date } });
+    if (growth > 0 && bought > 0) out.push({ key: 'followerSplit', tone: 'info', ref: false, vars: { growth, bought, organic: growth - bought, share: Math.round((bought / growth) * 100), from: first.date, to: lastP.date } });
   }
   return out;
 }
@@ -238,7 +238,7 @@ export function opsBrief(posts, baseline, { today = new Date().toISOString().sli
   if (trend) out.push({ key: 'adTrendUp', tone: 'warn', vars: trend.vars });
   // 3. Where followers come from.
   const split = ins.find((x) => x.key === 'followerSplit');
-  if (split && split.vars.share >= 50) out.push({ key: 'dependOnAds', tone: 'warn', vars: split.vars });
+  if (split && split.vars.organic >= 0 && split.vars.share >= 50) out.push({ key: 'dependOnAds', tone: 'warn', vars: split.vars });
   // 3b. An experiment that clearly paid off (two options with enough posts, nothing else changed).
   const results = experimentResults(posts, experiments);
   const exp = results.filter((r) => r.verdict?.clear && !r.verdict.mixed && !results.some((other) => other.id === r.id && other.verdict?.clear && other.verdict.best !== r.verdict.best)).sort((a, b) => b.verdict.rel - a.verdict.rel)[0];
