@@ -1,5 +1,5 @@
 import { cleanCrop } from './ocr-reread.js';
-import { compressImage } from '../../data/media.js';
+import { ownShot } from '../../xhs/shot-sync.js';
 import { uid } from '../../lib/ids.js';
 import { t } from '../../i18n/index.js';
 import { navigate } from '../../router.js';
@@ -681,10 +681,10 @@ export async function renderOcrAd([postId], { isCurrent, previous }) {
     for (const { o, entries } of list) {
       const shots = [];
       for (const im of o.imgs) {
-        const blob = await compressImage(im.file, { maxSide: 1600, quality: 0.8 }).catch(() => null);
-        if (blob) shots.push({ id: uid(), postId: o.postIds.find((id) => id && id !== LATER), stage: 'ad', name: im.file.name, blob, createdAt: Date.now(), text: im.text ?? '' });
+        const blob = im.file;
+        if (blob) shots.push({ id: uid(), postId: o.postIds.find((id) => id && id !== LATER), stage: 'ad', pointKey: o.values.startedAt ? o.values.startedAt + '/ad' : null, name: im.file.name, blob, createdAt: Date.now(), text: im.text ?? '' });
       }
-      await putMany('shots', shots);
+      await putMany('shots', shots.map(ownShot));
       for (const x of entries) x.ad.screenshots = shots.map((sh) => sh.id);
       for (const p of placeOrder(fresh, entries)) changed.add(p);
       // Single-note order: remember the title it had in the screenshot for next time.

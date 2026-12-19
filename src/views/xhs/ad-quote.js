@@ -7,12 +7,13 @@ import { activeBaseline, getSettings, getPost, listPosts, onXhsChange, savePosts
 import { decisionCardHtml } from './ad-sim.js';
 import { calibrate } from '../../xhs/learn-apply.js';
 import { learnModel } from '../../xhs/learning.js';
-import { getMetaValue } from '../../xhs/db.js';
+import { uid } from '../../lib/ids.js';
+import { ownShot } from '../../xhs/shot-sync.js';
+import { getMetaValue, putMany } from '../../xhs/db.js';
 
 /*
  * 薯条 purchase screen ("预计提升转化数 7-31") on the D+1 / D+2 upload screen: its own upload slot,
- * read on this device, confirmed by the user, kept on the post (adQuotes). Screenshots are not
- * stored. Keys: aq.*
+ * read on this device, confirmed by the user, kept on the post (adQuotes). Keep the images separate from the quote data. Keys: aq.*
  */
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -59,6 +60,7 @@ function formHtml(q, post, stage, title) {
  */
 export function bindQuote(root, ctx) {
   let parsed = null;
+  let captures = [];
   let decision = '';
   const out = () => $('#aq-out', root);
   // Once this post has an estimate for the chosen stage: the "if this post gets an ad" card right here,
@@ -97,6 +99,7 @@ export function bindQuote(root, ctx) {
       const images = [];
       for (const f of files) images.push(await recognize(f, () => {}));
       parsed = parseAdQuote(images);
+      captures = files;
       decision = '';
       out().innerHTML = parsed.estimate || parsed.options.length ? formHtml(parsed, post, stage, title) : `<p class="text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('aq.notFound'))}</p>`;
     } catch (err) {
@@ -147,13 +150,17 @@ export function bindQuote(root, ctx) {
       const hi = val('aq-hi');
       if (lo == null || hi == null || lo > hi) return toast(t('aq.needRange'), { tone: 'error' });
       const quote = { stage: stageLabel(stage), capturedAt: nowCst(), goal: $('#aq-goal', root).value, estimate: [lo, hi], bonusEstimate: parsed.bonusEstimate, pay: val('aq-pay'), credit: val('aq-credit'), hours: val('aq-hours'), options: parsed.options, decision };
+      const images = captures.map(blob => ownShot({ id: uid(), stage: 'quote', name: blob.name,
+        pointKey: quote.capturedAt + '/quote', blob, createdAt: Date.now() }));
       parsed = null;
+      captures = [];
       if (!post) {
-        hold(quote);
+        hold(quote, images);
         out().innerHTML = `<p class="text-[13px] cf-mid rounded-[8px] px-2 py-1">${esc(t('aq.held', { stage: stageLabel(stage) }))}</p>`;
         return;
       }
       const fresh = (await getPost(post.id)) ?? post; // the screen's copy may be older than a quote saved a moment ago
+      await putMany('shots', images.map(s => ({ ...s, postId: post.id })));
       await savePosts([{ ...fresh, adQuotes: [...(fresh.adQuotes ?? []), quote] }]);
       out().innerHTML = `<p class="text-[13px] cf-good rounded-[8px] px-2 py-1">${esc(t('aq.saved', { stage: stageLabel(stage) }))}</p>`;
     }

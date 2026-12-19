@@ -7,7 +7,8 @@ import { listDecisions } from '../../xhs/db.js';
 import { learningBrief, trackingHtml } from './outcomes.js';
 import { weeklyHtml } from './review.js';
 import { listProjects } from '../../data/repo.js';
-import { listTrials, listShotKeys } from '../../xhs/db.js';
+import { listShots, onShotsChange } from '../../xhs/shot-sync.js';
+import { listTrials } from '../../xhs/db.js';
 import { chinaDay, decision, orderFacts } from '../../xhs/decisions.js';
 import { comparisonSection } from './post-comparison.js';
 import { budgetHtml, bindBudget, groupHtml, actionLabel } from './decisions.js';
@@ -67,7 +68,7 @@ function followerRanking(points, expanded) {
 }
 
 export async function renderDashboard({ isCurrent, keepY }) {
-  const [all, income, baseline, settings, learning, projects, trials, shotKeys, manual] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials(), listShotKeys(), listFollowers()]);
+  const [all, income, baseline, settings, learning, projects, trials, shotKeys, manual] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials(), listShots().then(items => items.map(s => [s.postId,s.stage,s.id].join('/'))), listFollowers()]);
   // Three views (switch shown once a 图文 exists): 영상 = the video track (every analysis built on
   // the fixed baseline), 图文 = 图文 against earlier 图文, 전체 = account totals and the two formats
   // side by side. Totals (posts, followers, ad money) follow the chosen view.
@@ -483,7 +484,9 @@ export async function renderDashboard({ isCurrent, keepY }) {
     const row = e.target.closest('[data-goto]');
     if (row) navigate(`/data/posts/${encodeURIComponent(row.dataset.goto)}`);
   });
-  const off = onXhsChange(() => navigate('/xhs', { replace: true }));
+  const redraw = () => isCurrent() && navigate('/xhs', { replace: true });
+  const off = onXhsChange(redraw);
+  const offShots = onShotsChange(redraw);
   const refreshDay = () => {
     if (isCurrent() && !document.hidden && chinaDay() !== today) navigate('/xhs', { replace:true });
   };
@@ -491,7 +494,7 @@ export async function renderDashboard({ isCurrent, keepY }) {
   const rollover = setTimeout(refreshDay,Math.max(0,nextDay-Date.now())+100);
   document.addEventListener('visibilitychange',refreshDay);
   settleScroll({ keepY });
-  return { kind:'xhs-dash', destroy() { off(); clearTimeout(rollover); document.removeEventListener('visibilitychange',refreshDay); } };
+  return { kind:'xhs-dash', destroy() { off(); offShots(); clearTimeout(rollover); document.removeEventListener('visibilitychange',refreshDay); } };
 }
 
 /** Long-term view: fixed baseline vs recent 5 / recent 10 / all valid posts (shown from 20 posts). */

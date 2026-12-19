@@ -1,3 +1,4 @@
+import { backupShots, ownShot } from './shot-sync.js';
 import { normalizeSearchTraffic } from './search-traffic.js';
 import { uid } from '../lib/ids.js';
 import { DEFAULT_CONTENT_TYPES, INPUT_METRICS, VALIDITY } from './metrics.js';
@@ -8,7 +9,7 @@ import { cleanPeer } from './peer.js';
 import { normalizePoints } from './checkpoints.js';
 
 /*
- * Repository for 小红书 records. Device-only: nothing here is uploaded or synced.
+ * Repository for 小红书 records. Local writes are synced when signed in.
  * Every write notifies listeners so dashboards, tables and colours recalculate.
  */
 
@@ -413,7 +414,7 @@ export const XHS_BACKUP_APP = 'vlog-studio-xhs';
 
 export async function exportAll({ withScreenshots = false } = {}) {
   const meta = (await getAll('meta')).filter((m) => !m.key.startsWith('local:'));
-  const shots = withScreenshots ? await getAll('shots') : [];
+  const shots = withScreenshots ? await backupShots(blobToDataUrl) : [];
   return {
     app: XHS_BACKUP_APP,
     version: 1,
@@ -423,7 +424,7 @@ export async function exportAll({ withScreenshots = false } = {}) {
     meta,
     // Blobs are written as data URLs so the file is plain JSON.
     includesScreenshots: withScreenshots,
-    shots: await Promise.all(shots.map(async (s) => ({ ...s, blob: s.blob ? await blobToDataUrl(s.blob) : null }))),
+    shots,
   };
 }
 
@@ -454,7 +455,7 @@ export async function importAll(data, mode = 'merge') {
   const income = (data.income ?? []).map((x) => normalizeIncome({ ...x, updatedAt: restoredAt }));
   const meta = Array.isArray(data.meta) ? data.meta.filter((m) => m && typeof m.key === 'string' && !m.key.startsWith('local:')).map((m) => ({ ...m, updatedAt: restoredAt })) : [];
   const shots = await Promise.all(
-    (data.shots ?? []).map(async (s) => ({ ...s, blob: typeof s.blob === 'string' ? await (await fetch(s.blob)).blob() : null })),
+    (data.shots ?? []).map(async (s) => ownShot({ ...s, blob: typeof s.blob === 'string' ? await (await fetch(s.blob)).blob() : null })),
   );
   await replaceStores({ posts, income, meta, shots }, { restoreMode: mode });
   changed();

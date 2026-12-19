@@ -14,6 +14,7 @@ import { adEffect, analysePost, orderEfficiency } from '../../xhs/analysis.js';
 import { fmt, signedPct, yuan } from '../../xhs/format.js';
 import { METRICS, METRIC, VALIDITY } from '../../xhs/metrics.js';
 import { judge, ordered, stage } from '../../xhs/stats.js';
+import { listShots, onShotsChange } from '../../xhs/shot-sync.js';
 import { activeBaseline, deletePost, getPost, getSettings, listIncome, listPosts, normalizeAd, normalizeStage, onXhsChange, savePosts } from '../../xhs/store.js';
 import { AD_METRICS } from '../../xhs/ocr-ad-parse.js';
 import { memoDuplicateOf } from '../../xhs/ad-orders.js';
@@ -116,7 +117,9 @@ export async function renderContents({ isCurrent, previous, keepY }) {
 
 // ── 게시물 상세: 기획 → 배포 → 통계 → 광고 → 분석 ─────────
 export async function renderPost([id, section, captureDay], { isCurrent, keepY, previous }) {
-  const [post, posts, baseline, settings, projects, income] = await Promise.all([getPost(id), listPosts(), activeBaseline(), getSettings(), listProjects(), listIncome()]);
+  const [post, posts, baseline, settings, projects, income, shots] = await Promise.all([getPost(id), listPosts(), activeBaseline(), getSettings(), listProjects(), listIncome(), listShots()]);
+  const countShots = items => items.filter(s => s.postId === id || post?.ads?.some(a => a.screenshots?.includes(s.id))).length;
+  const shotCount = countShots(shots);
   if (!isCurrent()) return null;
   if (!post) {
     toast(t('post.notFound'));
@@ -278,7 +281,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
         <div class="mt-2">${relativeNote()}</div>
         ${searchTrafficHtml(post)}
         ${checkpointHtml(post, choice)}
-        ${post.screenshots.length ? `<p class="mt-2 text-[13px]"><a class="link-btn" href="#/ocr/${encodeURIComponent(post.id)}">${esc(t('post.shots', { n: post.screenshots.length }))}</a></p>` : ''}
+        <p class="mt-2 text-[13px]" data-shot-count ${shotCount ? '' : 'hidden'}><a class="link-btn" href="#/ocr/${encodeURIComponent(post.id)}">${esc(t('post.shots', { n: shotCount }))}</a></p>
         <div class="mt-3 flex flex-wrap gap-2">${['d1', 'd2'].map((w) => `<a class="btn btn-secondary btn-sm" href="#/ocr/${encodeURIComponent(post.id)}/${w}">${icon('scan', 'size-4')}${esc(t(Object.values(post[w] ?? {}).some((v) => v != null) ? 'post.reShot' : 'post.shot', { stage: w === 'd1' ? 'D+1' : 'D+2' }))}</a>`).join('')}</div>
         <p class="mt-1 text-[12px] text-muted">${esc(t('post.reShotHelp'))}</p>
         <div class="mt-2 flex flex-wrap gap-2">${checkpointDays.map(day => `<a class="btn btn-secondary btn-sm" href="#/c/${encodeURIComponent(post.id)}/checkpoints/d${day}">${icon('scan','size-4')}${esc(t('br.photoDay',{day:'D+'+day}))}</a>`).join('')}</div>
@@ -423,7 +426,18 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
     pendingRefresh = document.activeElement?.matches(noteSelector);
     if (!pendingRefresh) navigate(`/c/${encodeURIComponent(id)}`, { replace:true });
   };
-  const off = onXhsChange(refresh);
+  const stopRecords = onXhsChange(refresh);
+  const updateCount = async () => {
+    const n = countShots(await listShots());
+    const node = root.querySelector('[data-shot-count]');
+    if (node) {
+      node.hidden = !n;
+      node.querySelector('a').textContent = t('post.shots', { n });
+    }
+  };
+  const stopShots = onShotsChange(updateCount);
+  void updateCount();
+  const off = () => { stopRecords(); stopShots(); };
   root.addEventListener('focusout',e => {
     if (pendingRefresh && e.target.matches(noteSelector)) setTimeout(() => writes.then(refresh),0);
   });

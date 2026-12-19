@@ -2,8 +2,8 @@ import { t } from '../../i18n/index.js';
 import { esc, toast } from '../../ui/dom.js';
 import { addDays } from '../../lib/dates.js';
 import { now } from '../../lib/ids.js';
-import { compressImage } from '../../data/media.js';
-import { getAll, putCheckpoint } from '../../xhs/db.js';
+import { listShots, ownShot, readShot } from '../../xhs/shot-sync.js';
+import { putCheckpoint } from '../../xhs/db.js';
 import { chinaDay } from '../../xhs/decisions.js';
 import { checkpointDays, counts, fields, normalizePoints, percents, pointKey } from '../../xhs/checkpoints.js';
 import { normalizePost, notifyChanged, stageFromDates } from '../../xhs/store.js';
@@ -58,10 +58,11 @@ export function bindCheckpointUpload(root, post, captureDay) {
     if (!gallery.open) return;
     const stage = 'D+'+el.day.value;
     try {
-      const shots = (await getAll('shots')).filter(s=>s.postId===post.id && s.stage===stage && s.blob);
+      const shots = (await listShots()).filter(s=>s.postId===post.id && s.stage===stage);
+      const blobs = await Promise.all(shots.map(readShot));
       if (disposed || !gallery.open || stage!=='D+'+el.day.value) return;
       clearGallery();
-      savedUrls = shots.map(s=>URL.createObjectURL(s.blob));
+      savedUrls = blobs.map(blob=>URL.createObjectURL(blob));
       saved.innerHTML = shots.map((s,i)=>'<a href="'+esc(savedUrls[i])+'" target="_blank" rel="noopener"><img class="h-24 w-20 rounded object-cover object-top" src="'+esc(savedUrls[i])+'" alt="'+esc(s.name)+'"></a>').join('') || say('br.noLocalPhotos');
     } catch { saved.textContent=t('br.failed'); }
   };
@@ -156,11 +157,11 @@ export function bindCheckpointUpload(root, post, captureDay) {
         const bytes=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
         const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
         const id = [post.id,stage,digest].join('/');
-        shots.push({id,postId:post.id,stage,pointKey:pointKey(primary),name:file.name,blob:await compressImage(file,{maxSide:1600,quality:.8}),createdAt:now()});
+        shots.push({id,postId:post.id,stage,pointKey:pointKey(primary),name:file.name,blob:file,createdAt:now()});
       }
       const updated=normalizePost({...post,checkpoints:[...(post.checkpoints??[]).filter(p=>!previousKeys.has(pointKey(p))),...records],
         screenshots:[...new Set([...(post.screenshots??[]),...shots.map(s=>s.id)])],updatedAt:Math.max(now(),post.updatedAt+1)});
-      await putCheckpoint(updated,shots,post.updatedAt);
+      await putCheckpoint(updated,shots.map(ownShot),post.updatedAt);
       notifyChanged(); toast(t('common.saved'));
     } catch { status.textContent=t('br.failed'); }
     finally { busy=false; if (!disposed) draw(); }

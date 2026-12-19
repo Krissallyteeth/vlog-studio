@@ -3,6 +3,7 @@ import { buildPush, planPull } from '../lib/syncMerge.js';
 import { ackOutbox, applyRemote, deleteMediaRecord, getAllMedia, getAllProjects, getMeta, getOutbox, getProjectRecord, putMedia, putProject, queueAll, setMeta } from './db.js';
 import { collectUnusedMedia, setMediaRemote } from './media.js';
 import { onLocalChange } from './repo.js';
+import { bindLegacyShots, screenshotsRound, setShotSession } from '../xhs/shot-sync.js';
 import { t } from '../i18n/index.js';
 
 /*
@@ -79,12 +80,15 @@ async function round() {
       errors.push({ name, err });
     }
   };
+  const owner = user?.id;
   await part('projects', projectsRound);
+  await part('screenshots', () => bindLegacyShots(owner));
   await part('xhs', async () => {
     const { xhsRound } = await import('../xhs/sync-xhs.js');
     await xhsRound(client, user);
   });
   await part('media', syncMedia);
+  await part('screenshots', () => screenshotsRound(owner));
   if (errors.length) {
     const e = new Error(errors.map((x) => `${x.name}: ${x.err?.message ?? x.err}`).join(' · '));
     e.parts = errors.map((x) => x.name);
@@ -186,6 +190,7 @@ function schedulePush() {
 async function onSignedIn(nextUser) {
   if (user?.id === nextUser.id) return;
   user = nextUser;
+  setShotSession(client, user.id);
   setState({ status: 'syncing', email: user.email ?? '' });
   // First sign-in on this device (or a different account): upload everything that is here.
   if ((await getMeta('sync:userId')) !== user.id) {
@@ -199,6 +204,7 @@ async function onSignedIn(nextUser) {
 
 function onSignedOut() {
   user = null;
+  setShotSession(null, null);
   clearTimeout(pushTimer);
   setState({ status: 'signed-out', email: '', lastSyncedAt: 0 });
 }

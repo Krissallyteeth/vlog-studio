@@ -5,7 +5,7 @@ import { $, actionSheet, confirmDialog, downloadFile, esc, toast } from '../../u
 import { icon } from '../../ui/icons.js';
 import { buildWorkbook, postsCsv } from '../../xhs/excel-export.js';
 import { activeBaseline, deleteAll, exportAll, getDocs, getSettings, importAll, listIncome, listPosts } from '../../xhs/store.js';
-import { getAll } from '../../xhs/db.js';
+import { listShots } from '../../xhs/shot-sync.js';
 import { xhsPage } from './shell.js';
 import { getSyncState } from '../../data/sync.js';
 
@@ -32,7 +32,9 @@ export async function exportCsv() {
 }
 
 export async function exportJson(withScreenshots = false) {
-  const data = await exportAll({ withScreenshots });
+  let data;
+  try { data = await exportAll({ withScreenshots }); }
+  catch { toast(t('ocr.shotError')); return; }
   downloadFile(`vlog-studio-xhs-backup_${todayString()}.json`, JSON.stringify(data, null, 2));
   toast(t('exp.jsonDone', { n: data.posts.length }));
 }
@@ -53,9 +55,9 @@ export async function exportMenu() {
 
 // ── 성과 데이터 백업 화면 ────────────────────────────────
 export async function renderBackup({ isCurrent }) {
-  const [posts, income, shots] = await Promise.all([listPosts(), listIncome(), getAll('shots')]);
+  const [posts, income, shots] = await Promise.all([listPosts(), listIncome(), listShots()]);
   if (!isCurrent()) return null;
-  const shotBytes = shots.reduce((s, x) => s + (x.blob?.size ?? 0), 0);
+  const shotBytes = shots.reduce((s, x) => s + (x.sizeBytes ?? x.blob?.size ?? 0), 0);
   const root = xhsPage({
     nav: 'more',
     back: '#/more',

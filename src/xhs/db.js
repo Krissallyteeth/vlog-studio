@@ -5,7 +5,7 @@ import { now } from '../lib/ids.js';
  * database ("vlog-studio"), so the planning schema stays untouched (older app versions can still
  * open it). Every local write of a post / income record / setting also records an outbox entry in
  * the same transaction; the sync engine uploads those when signed in (xhs/sync-xhs.js).
- * Screenshots ("shots") stay on the device and are never queued.
+ * Screenshot blobs have an independent, digest-verified sync path in shot-sync.js.
  */
 
 const DB_NAME = 'vlog-studio-xhs';
@@ -68,7 +68,7 @@ export const getAll = (store) => run(store, 'readonly', (s) => s.getAll());
 export const listShotKeys = () => run('shots', 'readonly', (s) => s.getAllKeys());
 export const getOne = (store, id) => run(store, 'readonly', (s) => s.get(id));
 
-// Store a checkpoint and its device-only images together, or leave both untouched.
+// Store a checkpoint and its local images together, or leave both untouched.
 export async function putCheckpoint(post, shots, expectedStamp) {
   await run(['posts', 'shots', 'outbox'], 'readwrite', ([posts, images, outbox]) => {
     posts.get(post.id).onsuccess = ({ target }) => {

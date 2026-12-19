@@ -1,11 +1,11 @@
-import { compressImage } from '../../data/media.js';
+import { listShots, onShotsChange, ownShot, readShot, removeShot } from '../../xhs/shot-sync.js';
 import { bindQuote, quoteCardHtml, quotePasteTarget } from './ad-quote.js';
 import { uid } from '../../lib/ids.js';
 import { t } from '../../i18n/index.js';
 import { navigate } from '../../router.js';
 import { $, confirmDialog, copyText, esc, openSheet, toast } from '../../ui/dom.js';
 import { icon } from '../../ui/icons.js';
-import { deleteOne, getAll, putMany } from '../../xhs/db.js';
+import { putMany } from '../../xhs/db.js';
 import { fmt, parseInput, toEditText } from '../../xhs/format.js';
 import { INPUT_METRICS, METRIC } from '../../xhs/metrics.js';
 import { confirmByPeer, extractMetrics, mergeResults, totalsFromChannels } from '../../xhs/ocr-parse.js';
@@ -31,8 +31,7 @@ import { channelLines, refineNoteAudience } from './ocr-reread.js';
 
 const KEEP_KEY = 'xhs-ocr-keep';
 const SHOTS_OPEN_KEY = 'xhs-ocr-shots-open';
-const SHOT_MAX_SIDE = 1600; // enough to read the numbers again later
-const SHOT_QUALITY = 0.8;
+
 
 export function captureCaption(im) {
   if (im.status === 'error') return t('ocr.error');
@@ -44,7 +43,7 @@ export function captureCaption(im) {
 }
 
 export async function renderOcr([postId, stageParam], { isCurrent }) {
-  const [posts, shots, settings, projects] = await Promise.all([listPosts(), getAll('shots'), getSettings(), listProjects()]);
+  const [posts, shots, settings, projects] = await Promise.all([listPosts(), listShots(), getSettings(), listProjects()]);
   if (!isCurrent()) return null;
   const list = ordered(posts).reverse();
   let keep = (() => {
@@ -77,7 +76,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     state.info = Object.fromEntries(INFO_KEYS.map((k) => [k, Array.isArray(p[k]) ? [...p[k]] : p[k]]));
   };
   loadNotes();
-  const usedBytes = shots.reduce((s, x) => s + (x.blob?.size ?? 0), 0);
+  const usedBytes = shots.reduce((s, x) => s + (x.sizeBytes ?? x.blob?.size ?? 0), 0);
 
   const root = xhsPage({
     nav: 'more',
@@ -121,19 +120,19 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
           <label class="btn btn-primary mt-3 cursor-pointer">${icon('upload', 'size-5')}${esc(t('ocr.pick'))}<input type="file" id="ocr-files" accept="image/*" multiple class="sr-only" /></label>
         </div>
         <div id="ocr-thumbs" class="mt-3 flex flex-wrap gap-2"></div>
-        <label class="mt-3 flex items-start gap-2 text-[13px]"><input type="checkbox" id="ocr-keep" ${keep ? 'checked' : ''} class="mt-0.5" /><span>${esc(t('ocr.keep'))}<span class="block text-muted">${esc(t('ocr.keepPolicy', { n: shots.length, mb: (usedBytes / 1048576).toFixed(1) }))}</span></span></label>
+        <label class="mt-3 flex items-start gap-2 text-[13px]"><input type="checkbox" id="ocr-keep" ${keep ? 'checked' : ''} class="mt-0.5" /><span>${esc(t('ocr.keep'))}<span class="block text-muted" data-shot-policy>${esc(t('ocr.keepPolicy', { n: shots.length, mb: (usedBytes / 1048576).toFixed(1) }))}</span></span></label>
         <button type="button" class="btn btn-primary mt-3 w-full sm:w-auto" id="ocr-run" disabled>${icon('scan', 'size-5')}${esc(t('ocr.run'))}</button>
         <p class="mt-2 text-[12px] text-muted">${esc(t('ocr.privacy'))}</p>
       </section>
       ${quoteCardHtml()}
       <div id="ocr-result" class="mt-4"></div>
-      ${savedShotsHtml(shots, posts, postId)}`,
+      <div data-archive>${savedShotsHtml(shots, posts, postId)}</div>`,
   });
 
   const thumbs = $('#ocr-thumbs', root);
   // A new post: the estimate read now is saved with the post and its numbers.
-  state.pendingQuotes = [];
-  bindQuote(root, () => ({ post: post(), stage: state.stage, title: $('#ocr-new-title', root)?.value.trim() ?? '', hold: (q) => state.pendingQuotes.push(q) }));
+  state.pendingQuotes = []; state.quoteImages = [];
+  bindQuote(root, () => ({ post: post(), stage: state.stage, title: $('#ocr-new-title', root)?.value.trim() ?? '', hold: (q, images) => { state.pendingQuotes.push(q); state.quoteImages.push(...images); } }));
   const result = $('#ocr-result', root);
   // D+2 of an existing post: the "ad before the D+2 cut?" question, right on the upload screen.
   const drawAdAsk = () => {
@@ -445,12 +444,15 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     if (keep) {
       const records = [];
       for (const im of state.images) {
-        const blob = await compressImage(im.file, { maxSide: SHOT_MAX_SIDE, quality: SHOT_QUALITY }).catch(() => null);
+        const blob = im.file;
         if (!blob) continue;
         records.push({ id: uid(), postId: updated.id, stage: state.stage, name: im.file.name, blob, createdAt: Date.now(), text: im.text ?? '', extracted: im.result?.values ? Object.fromEntries(Object.entries(im.result.values).map(([k, v]) => [k, v.value ?? null])) : {} });
       }
-      await putMany('shots', records);
+      await putMany('shots', records.map(ownShot));
       updated.screenshots = [...(updated.screenshots ?? []), ...records.map((r) => r.id)];
+    }
+    if (state.postId === 'new' && state.quoteImages.length) {
+      await putMany('shots', state.quoteImages.map(s => ({ ...s, postId: updated.id })));
     }
     await savePosts([updated]);
     toast(t('ocr.saved', { n: changes.length }));
@@ -468,7 +470,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       state.adAsk = undefined;
       if (post()) state.format = noteFormat(post());
       drawFormat();
-      state.pendingQuotes = [];
+      state.pendingQuotes = []; state.quoteImages = [];
       loadNotes();
       drawNew();
       drawAdAsk();
@@ -601,27 +603,45 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     }
     const viewShot = e.target.closest('[data-shot]');
     if (viewShot) {
-      const s = (await getAll('shots')).find((x) => x.id === viewShot.dataset.shot);
-      if (s?.blob) openSheet({ title: s.name, body: `<img src="${URL.createObjectURL(s.blob)}" class="photo-full" alt="" />` });
+      try {
+        const s = (await listShots()).find(x => x.id === viewShot.dataset.shot);
+        const url = URL.createObjectURL(await readShot(s));
+        try { await openSheet({ title: s.name, body: `<img src="${url}" class="photo-full" alt="" />` }); }
+        finally { URL.revokeObjectURL(url); }
+      } catch { toast(t('ocr.shotError')); }
       return;
     }
     const delShot = e.target.closest('[data-del-shot]');
     if (delShot) {
       if (!(await confirmDialog({ title: t('ocr.delShot'), message: t('ocr.delShotBody'), confirmText: t('common.delete'), danger: true }))) return;
       const id = delShot.dataset.delShot;
-      await deleteOne('shots', id);
-      const owner = posts.find((p) => p.screenshots.includes(id));
-      if (owner) await savePosts([{ ...owner, screenshots: owner.screenshots.filter((x) => x !== id) }]);
+      try {
+        const deleted = await removeShot(id);
+        const keepId = key => !deleted.has(key);
+        const owners = (await listPosts()).filter(p => p.screenshots.some(k => deleted.has(k)) ||
+          p.ads.some(a => a.screenshots.some(k => deleted.has(k))));
+        if (owners.length) await savePosts(owners.map(p => ({ ...p, screenshots: p.screenshots.filter(keepId),
+          ads: p.ads.map(a => ({ ...a, screenshots: a.screenshots.filter(keepId) })) })));
+      } catch { toast(t('ocr.shotError')); return; }
       navigate(location.hash.slice(1), { replace: true });
     }
   });
-  $('#ocr-shots', root)?.addEventListener('toggle', (e) => {
+  const archive = root.querySelector('[data-archive]');
+  const drawArchive = async () => {
+    const items = await listShots();
+    archive.innerHTML = savedShotsHtml(items, posts, postId);
+    const size = items.reduce((n, s) => n + (s.sizeBytes ?? s.blob?.size ?? 0), 0);
+    root.querySelector('[data-shot-policy]').textContent = t('ocr.keepPolicy', { n: items.length, mb: (size / 1048576).toFixed(1) });
+  };
+  const stopShots = onShotsChange(drawArchive);
+  void drawArchive();
+  archive.addEventListener('toggle', (e) => {
     try {
       localStorage.setItem(SHOTS_OPEN_KEY, e.target.open ? '1' : '0');
     } catch {
       /* ignore */
     }
-  });
+  }, true);
   const drop = $('#ocr-drop', root);
   drop.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -635,14 +655,15 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   });
   const onPaste = (e) => !quotePasteTarget(root) && e.clipboardData?.files?.length && addFiles(e.clipboardData.files);
   window.addEventListener('paste', onPaste);
-  return { kind: 'xhs-ocr', destroy: () => window.removeEventListener('paste', onPaste) };
+  return { kind: 'xhs-ocr', destroy: () => { stopShots(); window.removeEventListener('paste', onPaste); } };
 }
 
 function savedShotsHtml(shots, posts, postId) {
-  const mine = postId ? shots.filter((s) => s.postId === postId) : shots;
+  const linked = new Set(posts.find(p => p.id === postId)?.ads.flatMap(a => a.screenshots));
+  const mine = postId ? shots.filter(s => s.postId === postId || linked.has(s.id)) : shots;
   if (!mine.length) return '';
   const title = (id) => posts.find((p) => p.id === id)?.title ?? '?';
-  const kb = mine.reduce((sum, s) => sum + (s.blob?.size ?? 0), 0) / 1024;
+  const kb = mine.reduce((sum, s) => sum + (s.sizeBytes ?? s.blob?.size ?? 0), 0) / 1024;
   // Folded unless the user left it open last time (remembered on this device).
   let open = false;
   try {
@@ -653,6 +674,6 @@ function savedShotsHtml(shots, posts, postId) {
   return `<details class="card fold mt-4" id="ocr-shots" ${open ? 'open' : ''}><summary class="fold-summary"><span class="min-w-0 flex-1"><span class="block text-[16px] font-semibold">${esc(t('ocr.saved.title'))}</span><span class="fold-preview">${esc(t('ocr.saved.summary', { n: mine.length, size: kb >= 1024 ? `${(kb / 1024).toFixed(1)}MB` : `${kb.toFixed(0)}KB` }))}</span></span>${icon('chevronDown', 'size-5 fold-chevron text-muted')}</summary>
     <ul class="fold-body flex flex-col gap-1.5 text-[13px]">${mine
       .sort((a, b) => b.createdAt - a.createdAt)
-      .map((s) => `<li class="flex items-center gap-2"><button type="button" class="link-btn" data-shot="${esc(s.id)}">${esc(s.name || s.id)}</button><span class="text-muted">${esc(title(s.postId))} · ${s.pointKey ? esc(s.stage + ' · ' + s.pointKey.split('/')[0].replace('T',' ')) : s.stage === 'd2' ? 'D+2' : 'D+1'} · ${((s.blob?.size ?? 0) / 1024).toFixed(0)}KB</span><button type="button" class="link-btn text-danger ml-auto" data-del-shot="${esc(s.id)}">${esc(t('common.delete'))}</button></li>`)
+      .map((s) => `<li class="flex items-center gap-2"><button type="button" class="link-btn" data-shot="${esc(s.id)}">${esc(s.name || s.id)}</button><span class="text-muted">${esc(title(s.postId))} · ${s.pointKey ? esc(s.stage + ' · ' + s.pointKey.split('/')[0].replace('T',' ')) : s.stage === 'd2' ? 'D+2' : s.stage === 'd1' ? 'D+1' : esc(s.stage)} · ${s.cloud ? 'Supabase' : esc(t('ocr.localShot'))} · ${((s.sizeBytes ?? s.blob?.size ?? 0) / 1024).toFixed(0)}KB</span><button type="button" class="link-btn text-danger ml-auto" data-del-shot="${esc(s.id)}">${esc(t('common.delete'))}</button></li>`)
       .join('')}</ul></details>`;
 }

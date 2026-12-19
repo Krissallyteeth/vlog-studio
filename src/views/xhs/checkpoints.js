@@ -1,4 +1,4 @@
-import { compressImage } from '../../data/media.js';
+import { ownShot } from '../../xhs/shot-sync.js';
 import { t } from '../../i18n/index.js';
 import { now, uid } from '../../lib/ids.js';
 import { esc, toast } from '../../ui/dom.js';
@@ -80,10 +80,10 @@ export function bindCheckpoints(root, post) {
     try {
       const files = [...el.files.files];
       const shots = [];
-      for (const file of files) shots.push({ id:uid(), postId:post.id, stage, name:file.name, blob:await compressImage(file,{maxSide:1600,quality:.8}), createdAt:now(), pointKey:pointKey(point) });
+      for (const file of files) shots.push({ id:uid(), postId:post.id, stage, name:file.name, blob:file, createdAt:now(), pointKey:pointKey(point) });
       const updated = normalizePost({ ...post, checkpoints:[...rows.filter(r => pointKey(r) !== pointKey(point)), point],
         screenshots:[...post.screenshots,...shots.map(s=>s.id)], updatedAt:Math.max(now(),post.updatedAt+1) });
-      await putCheckpoint(updated,shots,post.updatedAt);
+      await putCheckpoint(updated,shots.map(ownShot),post.updatedAt);
       toast(t('common.saved'));
       notifyChanged();
     } catch {

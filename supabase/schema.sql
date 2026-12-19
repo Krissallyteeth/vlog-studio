@@ -164,3 +164,39 @@ end $$;
 
 revoke all on function public.push_xhs(jsonb) from public, anon;
 grant execute on function public.push_xhs(jsonb) to authenticated;
+
+-- Private screenshots live separately from small, frequently edited XHS records.
+create table if not exists public.xhs_screenshots (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  post_id text not null check (length(post_id) between 1 and 256),
+  id text not null check (length(id) between 1 and 512),
+  stage text not null check (length(stage) between 1 and 64),
+  name text not null check (length(name) <= 1024),
+  point_key text check (length(point_key) <= 256),
+  created_at bigint not null,
+  mime text not null check (mime in ('image/png','image/jpeg','image/webp','image/gif','image/avif','image/heic','image/heif','image/bmp')),
+  payload bytea,
+  sha256 text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  nbytes integer generated always as (octet_length(payload)) stored,
+  primary key (user_id,id),
+  unique (user_id,post_id,stage,sha256),
+  check (payload is null or (octet_length(payload) between 1 and 16777216
+    and encode(pg_catalog.sha256(payload),'hex') = sha256))
+);
+alter table public.xhs_screenshots enable row level security;
+revoke all on public.xhs_screenshots from public, anon, authenticated;
+grant select, insert, update(payload) on public.xhs_screenshots to authenticated;
+drop policy if exists shots_read on public.xhs_screenshots;
+create policy shots_read on public.xhs_screenshots for select to authenticated
+  using ((select auth.uid()) = user_id);
+drop policy if exists shots_add on public.xhs_screenshots;
+create policy shots_add on public.xhs_screenshots for insert to authenticated
+  with check ((select auth.uid()) = user_id and payload is not null and exists (
+    select 1 from public.xhs_records p where p.user_id = (select auth.uid())
+    and p.kind = 'post' and p.id = post_id and not p.deleted
+  ));
+-- Leave a tombstone so older devices cannot silently restore deleted images.
+drop policy if exists shots_clear on public.xhs_screenshots;
+create policy shots_clear on public.xhs_screenshots for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id and payload is null);
