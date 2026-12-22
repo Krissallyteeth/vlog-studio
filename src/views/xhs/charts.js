@@ -28,7 +28,8 @@ export function metricGroups(list) {
  */
 
 // Match the legend and plot without per-chart SVG gradient IDs.
-export function chartMarker({shootRegion, admixed}, x, y) {
+export function chartMarker({shootRegion, admixed, estimated}, x, y) {
+  if (estimated) return `<circle cx="${x}" cy="${y}" r="5" fill="var(--surface)" stroke="var(--series-1)" stroke-width="2"/>`;
   const kr = shootRegion === 'kr';
   const red = kr || shootRegion === 'cn';
   return `<g transform="translate(${x} ${y})">

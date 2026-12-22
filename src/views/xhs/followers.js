@@ -2,7 +2,7 @@ import { t } from '../../i18n/index.js';
 import { $, confirmDialog, esc, openSheet, toast } from '../../ui/dom.js';
 import { icon } from '../../ui/icons.js';
 import { chinaDay } from '../../xhs/decisions.js';
-import { changeFollower, followerHistory, recentFollowers } from '../../xhs/followers.js';
+import { changeFollower, followerHistory, recentFollowers, withFollowerEstimates } from '../../xhs/followers.js';
 import { metricChart } from './charts.js';
 
 const num = n => n.toLocaleString('en-US');
@@ -57,12 +57,22 @@ function editor(manual, previous) {
   });
 }
 
+export const followerLabel = row => row ? t(row.estimated ? 'fans.approx' : 'fans.dateCount', { n:num(row.count) }) : '–';
+
+export function showFollowerHint(input, row) {
+  const help = input.parentElement.querySelector('[data-fan-help]');
+  input.placeholder = followerLabel(row);
+  help.textContent = row ? [t('fans.' + row.method, row), t('fans.measured')].join(' ') : '';
+  help.hidden = !row || input.value.trim() !== '';
+}
+
 function ledger(rows) {
   return `<h3 class="mt-5 font-semibold">${text('fans.ledger')}</h3>
     <p class="my-2 text-[13px] text-muted">${text('fans.sourceHint')}</p>
     <ul>${rows.map((row, index) => `<li class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line py-2 text-[13px]">
       <span class="tabular-nums">${row.date}</span>
-      <b class="tabular-nums">${text('dash.rankFans', { n: num(row.count) })}</b>
+      <b class="tabular-nums">${row.estimated ? esc(followerLabel(row)) : text('dash.rankFans', { n: num(row.count) })}</b>
+      ${row.estimated ? `<span class="text-muted">${text('fans.' + row.method, row)}</span>` : ''}
       ${row.post
         ? `<a href="#/c/${encodeURIComponent(row.post.id)}" class="link-btn min-w-0 break-words">${text('fans.post')} · ${esc(row.post.title || row.date)}</a>`
         : `<span class="text-muted">${text('fans.direct')}</span>
@@ -74,13 +84,13 @@ function ledger(rows) {
 }
 
 export function bindFollowers(host, posts, manual, manage = false) {
-  const { rows, daily, milestones } = followerHistory(posts, manual);
+  const { rows, daily, milestones } = withFollowerEstimates(posts, followerHistory(posts, manual));
   const newestFirst = rows.reverse();
   const latest = daily.at(-1);
   const last = milestones.at(-1);
   const first = milestones.at(-2);
   const markDates = new Set(milestones.map(m => m.date));
-  const summary = latest ? text('dash.fanLast', { n: num(latest.count), date: latest.date }) : text('fans.empty');
+  const summary = latest?.estimated ? `${latest.date} · ${esc(followerLabel(latest))}` : latest ? text('dash.fanLast', { n: num(latest.count), date: latest.date }) : text('fans.empty');
   host.innerHTML = `<div class="flex items-start justify-between gap-2">
     <div class="min-w-0">
       ${manage ? `<h2 class="font-semibold">${text('dash.fans')}</h2>`
@@ -103,7 +113,7 @@ export function bindFollowers(host, posts, manual, manage = false) {
           </div>
         </div>
         <div class="mt-2" data-chart="followers"></div>
-        <p class="mt-1 text-[12px] text-muted">${text('fans.rangeHint')}</p>
+        <p class="mt-1 text-[12px] text-muted">${text('fans.rangeHint')} ${daily.some(r => r.estimated) ? text('fans.legend') : ''}</p>
       </div>
       <div class="min-w-0">
         <h3 class="mb-2 text-[14px] font-semibold">${text('fans.marks')}</h3>
@@ -130,10 +140,11 @@ export function bindFollowers(host, posts, manual, manage = false) {
       b.classList.toggle('is-active', active);
       b.setAttribute('aria-pressed', String(active));
     }
-    const points = recentFollowers(daily, period).map(({ date, count, post }) => ({
+    const points = recentFollowers(daily, period).map(({ date, count, post, estimated }) => ({
+      estimated,
       y: count, date, label: date.slice(2).replaceAll('-', '.'), timestamp: Date.parse(date),
       shootRegion: post?.shootRegion, milestone: markDates.has(date),
-      title: post ? t('fans.post') + ' · ' + (post.title || '') : t('fans.direct'),
+      title: post ? (estimated ? followerLabel({ estimated,count }) + ' · ' : '') + t('fans.post') + ' · ' + (post.title || '') : t('fans.direct'),
     }));
     metricChart($('[data-chart="followers"]', host), {
       points, title: t('dash.fans'), format: n => num(Math.round(n)), height: 215,

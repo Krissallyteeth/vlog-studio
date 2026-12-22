@@ -1,3 +1,5 @@
+import { followerHistory, followerLookup, listFollowers } from '../../xhs/followers.js';
+import { showFollowerHint } from './followers.js';
 import { listShots, onShotsChange, ownShot, readShot, removeShot } from '../../xhs/shot-sync.js';
 import { bindQuote, quoteCardHtml, quotePasteTarget } from './ad-quote.js';
 import { uid } from '../../lib/ids.js';
@@ -43,7 +45,7 @@ export function captureCaption(im) {
 }
 
 export async function renderOcr([postId, stageParam], { isCurrent }) {
-  const [posts, shots, settings, projects] = await Promise.all([listPosts(), listShots(), getSettings(), listProjects()]);
+  const [posts, shots, settings, projects, manual] = await Promise.all([listPosts(), listShots(), getSettings(), listProjects(), listFollowers()]);
   if (!isCurrent()) return null;
   const list = ordered(posts).reverse();
   let keep = (() => {
@@ -293,6 +295,12 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     drawAdvice();
   }
 
+  const lookup = followerLookup(followerHistory(posts, manual).daily);
+  function previewFollowers() {
+    const input = $('#ocr-followers', root);
+    if (input) showFollowerHint(input, lookup(post() ?? { date: $('#ocr-new-date', root).value }));
+  }
+
   function drawResult() {
     const p = post();
     const existing = p ? p[state.stage] : {};
@@ -332,11 +340,12 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
           <div class="table-scroll mt-2"><table class="xtable"><thead><tr><th>${esc(t('crit.metric'))}</th><th>${esc(t('ocr.recognised'))}</th><th>${esc(t('ocr.toSave'))}</th><th class="num">${esc(t('ocr.inApp'))}</th><th>${esc(t('imp.th.status'))}</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
           ${p && state.extras?.title && state.extras.title !== p.title ? `<label class="mt-3 flex items-start gap-2 rounded-[10px] bg-surface-2 px-3 py-2 text-[13px]"><input type="checkbox" id="ocr-fix-title" class="mt-1" /><span>${esc(t('ocr.fixTitle', { now: p.title, read: state.extras.title }))}</span></label>` : ''}
           <label class="field mt-3"><span class="field-label">${esc(t('ocr.followers'))}</span>
-            <input class="input !w-40 tabular-nums" inputmode="numeric" id="ocr-followers" value="${esc(state.followersDraft ?? p?.followers ?? readFans ?? '')}" placeholder="–" /></label>
+            <input class="input !w-40 tabular-nums" inputmode="numeric" id="ocr-followers" value="${esc(state.followersDraft ?? p?.followers ?? readFans ?? '')}" placeholder="–" /><span data-fan-help hidden class="mt-1 text-[12px] text-muted"></span></label>
           <p class="mt-1 text-[12px] text-muted">${esc(different ? t('ocr.keepProfile') : readFans != null ? t('ocr.followersRead', { n: fmt('followers', readFans) }) : t('ocr.followersHelp'))}</p>
           ${different ? `<button type="button" class="btn btn-secondary btn-sm mt-2" id="ocr-use-profile">${esc(t('ocr.useProfile', { n: fmt('followers', readFans) }))}</button>` : ''}
           ${noteMetaHtml(state.extras, p, state.stage === 'd1' ? 'D+1' : 'D+2', { posts, edit: true })}
           <div class="mt-3 flex flex-wrap gap-2"><button type="button" class="btn btn-primary" id="ocr-save">${esc(t('ocr.save'))}</button><button type="button" class="btn btn-secondary" id="ocr-text">${esc(t('ocr.showText'))}</button></div>`;
+    previewFollowers();
     drawFormat();
   }
 
@@ -487,7 +496,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
       drawAdvice();
     }
     // A new post's time is used by the "posting time" check.
-    if (['ocr-new-date', 'ocr-new-time'].includes(e.target.id)) drawAdvice();
+    if (['ocr-new-date', 'ocr-new-time'].includes(e.target.id)) { previewFollowers(); drawAdvice(); }
     if (e.target.id === 'ocr-keep') {
       keep = e.target.checked;
       try {
@@ -501,6 +510,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
   root.addEventListener('input', (e) => {
     if (e.target.id === 'ocr-followers') {
       state.followersDraft = e.target.value;
+      previewFollowers();
       return;
     }
     if (e.target.id === 'ocr-xnote') {
@@ -586,6 +596,7 @@ export async function renderOcr([postId, stageParam], { isCurrent }) {
     if (e.target.closest('#ocr-use-profile')) {
       state.followersDraft = String(state.extras.followers);
       $('#ocr-followers', root).value = state.followersDraft;
+      previewFollowers();
       $('#ocr-followers', root).focus();
       return;
     }

@@ -1,3 +1,5 @@
+import { followerHistory, followerLookup, listFollowers } from '../../xhs/followers.js';
+import { showFollowerHint } from './followers.js';
 import { adUploadHtml, bindAdUpload } from './ad-upload.js';
 import { listDecisions } from '../../xhs/db.js';
 import { logHtml, bindRecord } from './outcomes.js';
@@ -117,7 +119,7 @@ export async function renderContents({ isCurrent, previous, keepY }) {
 
 // ── 게시물 상세: 기획 → 배포 → 통계 → 광고 → 분석 ─────────
 export async function renderPost([id, section, captureDay], { isCurrent, keepY, previous }) {
-  const [post, posts, baseline, settings, projects, income, shots] = await Promise.all([getPost(id), listPosts(), activeBaseline(), getSettings(), listProjects(), listIncome(), listShots()]);
+  const [post, posts, baseline, settings, projects, income, shots, manual] = await Promise.all([getPost(id), listPosts(), activeBaseline(), getSettings(), listProjects(), listIncome(), listShots(), listFollowers()]);
   const countShots = items => items.filter(s => s.postId === id || post?.ads?.some(a => a.screenshots?.includes(s.id))).length;
   const shotCount = countShots(shots);
   if (!isCurrent()) return null;
@@ -252,7 +254,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
         <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <label class="field"><span class="field-label">${esc(t('xg.type'))}</span><select class="input" id="p-type"><option value="">${esc(t('data.noType'))}</option>${types.map((x) => `<option ${x === post.contentType ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
           <label class="field"><span class="field-label">D+1 유효성</span><select class="input" id="p-validity">${VALIDITY.map((v) => `<option ${v === post.validity ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-          <label class="field"><span class="field-label">粉丝 <span class="font-normal text-muted">${esc(t('post.followersHint'))}</span></span><input class="input tabular-nums" inputmode="numeric" id="p-followers" value="${post.followers ?? ''}" placeholder="–" /></label>
+          <label class="field"><span class="field-label">粉丝 <span class="font-normal text-muted">${esc(t('post.followersHint'))}</span></span><input class="input tabular-nums" inputmode="numeric" id="p-followers" value="${post.followers ?? ''}" placeholder="–" /><span data-fan-help hidden class="mt-1 text-[12px] text-muted"></span></label>
           <label class="field"><span class="field-label">${esc(t('oi.regionField'))}</span><select class="input" id="p-region">${regionOptions(post.shootRegion)}</select></label>
           <div class="field"><span class="field-label">推广判断</span><p>${esc([post.adDecisionD1, post.adAux, post.adDecisionD2].filter(Boolean).join(' / ') || '–')}</p></div>
         </div>
@@ -303,6 +305,13 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
   bindRecord(root,post,choice);
   bindSearchTraffic(root, post);
   bindCheckpoints(root, post);
+  const totalField = $('#p-followers', root);
+  const lookup = followerLookup(followerHistory(posts.filter(p => p.id !== id), manual).daily);
+  function refreshTotal() {
+    showFollowerHint(totalField, lookup(post));
+  }
+  refreshTotal();
+  totalField.addEventListener('input', refreshTotal);
   const releaseCapture = bindCheckpointUpload(root, post, captureDay);
   bindFunnel(root, post, posts, baseline, model);
   bindAdSim(root, posts, { post, baseline, model });
@@ -322,6 +331,7 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
       if (patch.stageNotes) next.stageNotes = { ...post.stageNotes, ...patch.stageNotes };
       const [saved] = await savePosts([next],{ expectedStamps:new Map([[id,post.updatedAt]]) });
       Object.assign(post,saved);
+      refreshTotal();
       toast(msg);
     }).catch(error => {
       toast(error.message === 'aborted' || error.name === 'AbortError' ? t('nb.stale') :

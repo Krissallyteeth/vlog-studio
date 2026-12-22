@@ -1,5 +1,5 @@
-import { listFollowers } from '../../xhs/followers.js';
-import { bindFollowers } from './followers.js';
+import { listFollowers, followerHistory, followerLookup } from '../../xhs/followers.js';
+import { bindFollowers, followerLabel } from './followers.js';
 import { getLang, t } from '../../i18n/index.js';
 import { navigate, settleScroll } from '../../router.js';
 import { $, confirmDialog, esc, openSheet, toast } from '../../ui/dom.js';
@@ -48,7 +48,7 @@ const savePrefs = (p) => {
 
 export async function renderData([tab = 'posts', focus], { isCurrent, keepY }) {
   if (!TABS.includes(tab)) tab = 'posts';
-  const [posts, income, baseline, settings, docs, baselines, manual] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), getDocs(), getBaselines(), tab === 'followers' ? listFollowers() : null]);
+  const [posts, income, baseline, settings, docs, baselines, manual] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), getDocs(), getBaselines(), ['followers','posts'].includes(tab) ? listFollowers() : null]);
   if (!isCurrent()) return null;
   const root = xhsPage({
     nav: 'data',
@@ -74,7 +74,7 @@ export async function renderData([tab = 'posts', focus], { isCurrent, keepY }) {
     body.classList.add('card');
     bindFollowers(body, posts, manual, true);
   }
-  if (tab === 'posts') view = renderPosts(body, ctx, focus);
+  if (tab === 'posts') view = renderPosts(body, ctx, focus, manual);
   if (tab === 'criteria') view = renderCriteria(body, ctx);
   if (tab === 'ads') {
     // ③ 광고기록: the ad statistics on top, then one row per 薯条 order, then the breakdowns.
@@ -106,10 +106,12 @@ export async function renderData([tab = 'posts', focus], { isCurrent, keepY }) {
 }
 
 // ── ① XHS배포기록 ──────────────────────────────────────
-function renderPosts(body, ctx, focus) {
+function renderPosts(body, ctx, focus, manual) {
   const prefs = loadPrefs();
-  const extraKeys = [...new Set(ctx.posts.flatMap((p) => Object.keys(p.extra ?? {})))];
+  const extraKeys = [...new Set(ctx.posts.flatMap((p) => Object.keys(p.extra ?? {}).filter(key => key !== 'followersEstimate' || typeof p.extra[key] !== 'object')))];
   const allCols = postColumns({ contentTypes: ctx.settings.contentTypes, extraKeys });
+  const fans = allCols.find(c => c.id === 'followers');
+  fans.width = 154;
   let added = [];
   const seq = () => validSeq([...ctx.posts, ...added]);
   const types = [...new Set([...ctx.settings.contentTypes, ...ctx.posts.map((p) => p.contentType).filter(Boolean)])];
@@ -175,12 +177,18 @@ function renderPosts(body, ctx, focus) {
       host.innerHTML = cardsHtml(current, ctx);
       return;
     }
+    const lookup = followerLookup(followerHistory(ctx.posts, manual).daily);
     grid = createGrid(host, {
       columns: visibleCols(),
       rows: current,
       frozen: 2,
       value: (p, col) => postValue(p, col, valueCtx),
-      render: (p, col, v) => renderPostCell(p, col, v, rctx),
+      render: (p, col, v) => {
+        const hint = col.id === 'followers' && v == null && lookup(p);
+        // Keep the editor and clipboard empty until a measured count is entered.
+        return hint ? { text:'', html:esc(followerLabel(hint)), cls:'text-muted', title:t('fans.' + hint.method, hint) }
+          : renderPostCell(p, col, v, rctx);
+      },
       parse: parseCell,
       editText: editTextOf,
       label: (p) => p.title || t('xg.untitled'),
