@@ -67,7 +67,7 @@ function followerRanking(points, expanded) {
     ${more.length ? `<details class="mt-2"${expanded ? ' open' : ''}><summary class="cursor-pointer link-btn text-[12px]">${esc(t('dash.rankMore',{n:more.length}))}</summary><ul>${more.join('')}</ul></details>` : ''}`;
 }
 
-export async function renderDashboard({ isCurrent, keepY }) {
+export async function renderDashboard({ isCurrent, keepY, focusHypotheses = false }) {
   const [all, income, baseline, settings, learning, projects, trials, shotKeys, manual] = await Promise.all([listPosts(), listIncome(), activeBaseline(), getSettings(), loadLearning(), listProjects(), listTrials(), listShots().then(items => items.map(s => [s.postId,s.stage,s.id].join('/'))), listFollowers()]);
   // Three views (switch shown once a 图文 exists): 영상 = the video track (every analysis built on
   // the fixed baseline), 图文 = 图文 against earlier 图文, 전체 = account totals and the two formats
@@ -484,16 +484,22 @@ export async function renderDashboard({ isCurrent, keepY }) {
     const row = e.target.closest('[data-goto]');
     if (row) navigate(`/data/posts/${encodeURIComponent(row.dataset.goto)}`);
   });
-  const redraw = () => isCurrent() && navigate('/xhs', { replace: true });
+  const dashPath = focusHypotheses ? '/xhs/hypotheses' : '/xhs';
+  const redraw = () => isCurrent() && navigate(dashPath, { replace: true });
   const off = onXhsChange(redraw);
   const offShots = onShotsChange(redraw);
   const refreshDay = () => {
-    if (isCurrent() && !document.hidden && chinaDay() !== today) navigate('/xhs', { replace:true });
+    if (isCurrent() && !document.hidden && chinaDay() !== today) navigate(dashPath, { replace:true });
   };
   const nextDay = Date.parse(addDays(today,1)+'T00:00:00+08:00');
   const rollover = setTimeout(refreshDay,Math.max(0,nextDay-Date.now())+100);
   document.addEventListener('visibilitychange',refreshDay);
   settleScroll({ keepY });
+  if (focusHypotheses && keepY == null) requestAnimationFrame(() => {
+    if (!isCurrent()) return;
+    const top = $('[data-hypotheses]',root).getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0,Math.max(0,top - 90));
+  });
   return { kind:'xhs-dash', destroy() { off(); offShots(); clearTimeout(rollover); document.removeEventListener('visibilitychange',refreshDay); } };
 }
 

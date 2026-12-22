@@ -23,6 +23,7 @@ route(/^\/import$/, async (_, ctx) => (await import('./views/xhs/import.js')).re
 route(/^\/ideas$/, async (_, ctx) => (await import('./views/ideas.js')).renderIdeas(ctx));
 route(/^\/experiments$/, async (_, ctx) => (await import('./views/xhs/experiment-notes.js')).renderNotes(ctx));
 route(/^\/xhs$/, async (_, ctx) => (await import('./views/xhs/dashboard.js')).renderDashboard(ctx));
+route(/^\/xhs\/hypotheses$/, async (_, ctx) => (await import('./views/xhs/dashboard.js')).renderDashboard({ ...ctx, focusHypotheses:true }));
 route(/^\/xhs\/baseline$/, async (_, ctx) => (await import('./views/xhs/dashboard.js')).renderBaseline(ctx));
 route(/^\/xhs\/backup$/, async (_, ctx) => (await import('./views/xhs/export.js')).renderBackup(ctx));
 route(/^\/contents$/, async (_, ctx) => (await import('./views/xhs/post.js')).renderContents(ctx));

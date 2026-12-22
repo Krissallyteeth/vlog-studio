@@ -87,6 +87,17 @@ describe('xhs sync between devices', () => {
     expect(await listHypotheses([])).toEqual([]);
   });
 
+  it('syncs hypothesis settings, dated observations and rejects duplicate titles', async () => {
+    const data = {text:'Sample idea',rule:'wide',status:'paused',scope:'A',topic:'B',next:'Try later',
+      logs:[{note:'Sample',date:'2024-01-01',postId:'test'}]};
+    await saveHypothesis(null,data);
+    await expect(saveHypothesis(null,{text:'sample   IDEA.'})).rejects.toThrow('Duplicate');
+    await xhsRound(server,user);
+    await freshDevice();
+    await xhsRound(server,user);
+    expect(await listHypotheses([])).toMatchObject([data]);
+  });
+
   it('syncs independent idea cells, multiline edits and deletions without creating posts', async () => {
     const a = {...newIdea(),topic:'Initial',items:[{text:'First\n\n第二行',done:false}]};
     const b = {...newIdea(),items:[{text:'Second',done:false}]};

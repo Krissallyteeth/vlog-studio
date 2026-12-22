@@ -1,11 +1,11 @@
+import { identity, rules, statuses } from './hypothesis-board.js';
 import { uid, now } from '../lib/ids.js';
 import { addDays, isValidDate } from '../lib/dates.js';
 import { hypothesisRecords, putMany, deleteOne } from './db.js';
 import { stageFromDates, notifyChanged } from './store.js';
 import { chinaDay } from './decisions.js';
 
-// Only explicitly marked lines are hypotheses. Never copy them into another record:
-// editing or deleting the original note changes the index on the next render.
+// Index marked notes without copying their observations into tracking records.
 const marker = /^(?:\[(?:가설|假设|hypothesis)(?:\s*\d+)?(?:\s*[·:：-]\s*([^\]]+))?\]|(?:가설|假设|hypothesis)\s*[:：])\s*(.+)$/i;
 const observation = /^(?:\[(?:관찰|观察|observation)\]|(?:관찰|观察|observation)\s*[:：])\s*(.+)$/i;
 
@@ -14,7 +14,12 @@ export function hypothesisList(posts, records) {
   const entries = [];
   for (const { key, value, updatedAt } of records) {
     if (!isValidDate(value?.date) || typeof value.text !== 'string' || !value.text.trim()) continue;
-    entries.push({ key, updatedAt, date:value.date, text:value.text, post:byId.get(value.postId),
+    entries.push({ key, updatedAt, postId:value.postId,
+      rule:rules.includes(value.rule) ? value.rule : 'manual',
+      status:statuses.includes(value.status) ? value.status : 'auto',
+      scope:String(value.scope ?? ''), topic:String(value.topic ?? ''), next:String(value.next ?? ''),
+      logs:(Array.isArray(value.logs) ? value.logs : []).filter(l => isValidDate(l?.date) && typeof l.note === 'string'),
+      date:value.date, text:value.text, post:byId.get(value.postId),
       evidence:String(value.evidence ?? ''), order:Number(value.createdAt) || 0 });
   }
   for (const post of posts) {
@@ -41,11 +46,16 @@ export async function listHypotheses(posts) {
 }
 
 const editable = row => row?.key?.startsWith('hypothesis:') && Number.isFinite(row.updatedAt);
-export async function saveHypothesis(previous, {text, evidence = '', postId = ''}) {
-  if (!text.trim() || (previous && !editable(previous))) throw new Error('Invalid hypothesis');
+export async function saveHypothesis(previous, {text, evidence = '', postId = '', rule = 'manual',
+    status = 'auto', next = '', scope = '', topic = '', logs = []}) {
+  if (!identity(text) || !rules.includes(rule) || !statuses.includes(status) ||
+      !logs.every(l => isValidDate(l?.date) && l.note?.trim()) || (previous && !editable(previous))) throw new Error('Invalid hypothesis');
+  const duplicate = (await hypothesisRecords()).some(r => r.key !== previous?.key &&
+    typeof r.value?.text === 'string' && identity(r.value.text) === identity(text));
+  if (duplicate) throw new Error('Duplicate hypothesis');
   const key = previous?.key ?? 'hypothesis:' + uid();
   const updatedAt = now();
-  const value = { text:text.trim(), evidence:evidence.trim(), postId,
+  const value = { rule, status, next:next.trim(), scope, topic, logs, text:text.trim(), evidence:evidence.trim(), postId,
     date:previous?.date ?? chinaDay(updatedAt), createdAt:previous?.order ?? updatedAt };
   await putMany('meta', [{key,value,updatedAt}], new Map([[key,previous?.updatedAt]]));
   notifyChanged();
