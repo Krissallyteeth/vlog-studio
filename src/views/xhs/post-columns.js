@@ -69,7 +69,10 @@ export function postColumns({ contentTypes, extraKeys = [] }) {
   cols.push(tail('memo', '备注', t('xg.memo'), { editable: true, width: 220, excel: 'AV', kind: 'text' }));
   cols.push(tail('validity', 'D+1 유효성', '', { editable: true, width: 96, excel: 'AW', kind: 'text', options: VALIDITY }));
   cols.push(tail('validSeq', '유효순번', '', { num: true, editable: false, computed: true, width: 64, excel: 'AX', kind: 'int', title: t('formula.validSeq') }));
-  for (const key of extraKeys) cols.push({ id: `extra.${key}`, label: key, sub: t('xg.extra'), group: t('xg.extraGroup'), editable: true, width: 120, kind: 'text', extra: key });
+  for (const key of extraKeys) {
+    const archive = key === 'captureNotes';
+    cols.push({ id: `extra.${key}`, label: archive ? t('post.captureNotes') : key, sub: t('xg.extra'), group: t('xg.extraGroup'), editable: !archive, width: archive ? 180 : 120, kind: 'text', extra: key });
+  }
   return cols;
 }
 

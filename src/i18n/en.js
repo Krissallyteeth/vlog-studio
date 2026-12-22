@@ -100,6 +100,7 @@ export default {
   "ideas.hint": "Notes save automatically when you pause.",
   "ideas.fork": "This note changed elsewhere. Your edits were saved as a new note.",
   "ideas.changed": "This note changed and was not deleted.",
+  "post.captureNotes": "Screenshot analysis",
   "nb.inline": "Click a cell to edit. Changes save when you pause or leave the cell.",
   "nb.next": "Next experiment",
   "nb.nextPh": "One change to try next and the metric to check",

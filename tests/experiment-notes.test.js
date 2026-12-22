@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { applyLang } from '../src/i18n/index.js';
 import { getOutbox } from '../src/xhs/db.js';
 import { getPost, normalizePost, savePosts, onXhsChange } from '../src/xhs/store.js';
+import { postColumns, postValue } from '../src/views/xhs/post-columns.js';
 import { learnExperiments, noteMatches } from '../src/xhs/experiment-notes.js';
 import { learnModel, signature } from '../src/xhs/learning.js';
 import { noteRow, noteEditor, learningHtml, saveNote, notePatch, noteSaver } from '../src/views/xhs/experiment-notes.js';
@@ -20,6 +21,22 @@ const batch = Array.from({ length:6 }, (_,i) => post(i));
 afterEach(() => applyLang('ko'));
 
 describe('one shared post record', () => {
+  it('keeps capture analysis on the post and out of manual planning fields', async () => {
+    const extra = { captureNotes: 'Source\nDetails' };
+    const p = post(501, { extra });
+    await savePosts([p], { touch:false });
+    expect(noteMatches(p)).toBe(false);
+    expect(noteRow(p, experiments)).not.toContain('Details');
+    expect(noteEditor(p, experiments)).not.toContain('Details');
+    await saveNote(p, { experimentNote:'Mine', stageNotes:{ d2:'My note' } });
+    const saved = await getPost(p.id);
+    const col = postColumns({ contentTypes:[], extraKeys:Object.keys(extra) }).find(c => c.extra === 'captureNotes');
+    expect(col.editable).toBe(false);
+    expect(postValue(saved, col)).toBe(extra.captureNotes);
+    expect(noteRow(saved, experiments)).toContain('My note');
+    expect(noteMatches(saved, { q:'Details' })).toBe(false);
+  });
+
   it('round trips edits in both directions, enqueues sync and rejects stale edits', async () => {
     const p = post(30,{ projectId:'example', stageNotes:{ d1:'original' } });
     await savePosts([p],{touch:false});

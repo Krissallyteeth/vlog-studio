@@ -100,6 +100,7 @@ export default {
   "ideas.hint": "暂停输入后自动保存。",
   "ideas.fork": "原备注已在别处更改，本次内容已另存为新备注。",
   "ideas.changed": "备注已更改，未删除。",
+  "post.captureNotes": "截图分析记录",
   "nb.inline": "点击单元格直接编辑，暂停输入或离开时自动保存。",
   "nb.next": "下期实验",
   "nb.nextPh": "下期要尝试的一项调整和观察指标",

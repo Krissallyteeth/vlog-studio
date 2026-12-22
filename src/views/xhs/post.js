@@ -274,6 +274,10 @@ export async function renderPost([id, section, captureDay], { isCurrent, keepY, 
           </div>
           <p class="mt-1 text-[12px] text-muted">${esc(t('xp.memoHelp'))}</p>
           <a class="link-btn mt-2" href="#/experiments">${esc(t('nb.title'))} ↗</a></div>
+        ${typeof post.extra?.captureNotes === 'string' && post.extra.captureNotes.trim() ? `<details class="mt-3 rounded-lg border border-line p-3" data-capture-notes>
+          <summary class="cursor-pointer text-sm font-medium">${esc(t('post.captureNotes'))}</summary>
+          <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">${esc(post.extra.captureNotes)}</p>
+        </details>` : ''}
         ${post.memo ? `<p class="mt-2 whitespace-pre-wrap text-[14px]"><span class="text-[12px] text-muted">备注</span><br>${esc(post.memo)}</p>` : ''}
         ${post.source ? `<p class="mt-2 text-[12px] text-muted">${esc(t('post.source', { file: post.source.file, sheet: post.source.sheet, row: post.source.row }))}</p>` : ''}
       </section>
